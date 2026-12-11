@@ -29,6 +29,8 @@ log = logging.getLogger("diary")
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "").rstrip("/")
 ALLOWED = {int(x) for x in os.environ.get("ALLOWED_USERS", "").replace(" ", "").split(",") if x}
+ADMINS = {int(x) for x in os.environ.get("ADMIN_IDS", "").replace(" ", "").split(",") if x}
+STATS_HOUR = int(os.environ.get("STATS_HOUR", "12"))
 DB_PATH = os.environ.get("DB_PATH", "/data/diary.db")
 TZ = ZoneInfo(os.environ.get("TZ_NAME", "Europe/Kyiv"))
 REMIND_HOUR = int(os.environ.get("REMIND_HOUR", "21"))
@@ -52,6 +54,11 @@ def open_kb(text: str = "Открыть дневник") -> InlineKeyboardMarkup
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=text, web_app=WebAppInfo(url=WEBAPP_URL))]])
 
 
+def touch(uid: int) -> None:
+    """Отмечаем, что человек сегодня пользовался ботом (для статистики)."""
+    db.mark_active(uid, datetime.now(TZ).strftime("%Y-%m-%d"))
+
+
 def now_ms() -> int:
     return int(time.time() * 1000)
 
@@ -72,6 +79,7 @@ async def cmd_start(m: Message):
     if not allowed(m.from_user.id):
         return await m.answer("Это личный дневник, доступ закрыт.")
     db.ensure_user(m.from_user.id)
+    touch(m.from_user.id)
     await m.answer(
         "Привет! Это твой дневник тревоги.\n\n"
         "• Открой дневник кнопкой ниже или через кнопку меню слева от поля ввода.\n"
@@ -81,6 +89,31 @@ async def cmd_start(m: Message):
         "• /reminders — включить или выключить напоминания.",
         reply_markup=open_kb(),
     )
+
+
+@dp.message(Command("stats"))
+async def cmd_stats(m: Message):
+    if m.from_user.id not in ADMINS:
+        return
+    await m.answer(stats_text(datetime.now(TZ), today=True))
+
+
+def stats_text(now: datetime, today: bool = False) -> str:
+    """Сводка за сегодня (для /stats) или за вчера (ежедневная рассылка)."""
+    day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    if not today:
+        day0 -= timedelta(days=1)
+    day1 = day0 + timedelta(days=1)
+    s = db.stats(day0.strftime("%Y-%m-%d"), (day0 - timedelta(days=6)).strftime("%Y-%m-%d"),
+                 int(day0.timestamp() * 1000), int(day1.timestamp() * 1000), ADMINS)
+    title = "Сегодня" if today else "Вчера"
+    return (f"📊 Статистика · {title}, {day0.strftime('%d.%m')}\n\n"
+            f"Пользователей всего: {s['users']}\n"
+            f"Новых: {s['new']}\n"
+            f"Активных за день: {s['dau']}\n"
+            f"Активных за 7 дней: {s['wau']}\n"
+            f"Записей за день: {s['entries']}\n"
+            f"Записей всего: {s['entries_total']} (в процессе: {s['open']})")
 
 
 @dp.message(Command("reminders"))
@@ -95,6 +128,7 @@ async def cmd_reminders(m: Message):
 
 async def attach_to_open(uid: int, field: str, value) -> tuple[dict, bool]:
     """Добавляет голос/текст к последней открытой записи или создаёт новую открытую."""
+    touch(uid)
     entry = db.latest_open(uid)
     created = entry is None
     if created:
@@ -149,6 +183,7 @@ async def auth_mw(request: web.Request, handler):
         return web.json_response({"error": "forbidden"}, status=403)
     request["uid"] = user["id"]
     db.ensure_user(user["id"])
+    touch(user["id"])
     return await handler(request)
 
 
@@ -318,11 +353,22 @@ async def check_reminders():
             log.warning("nudge to %s failed", uid)
         db.mark_nudged(uid, r["id"])
 
-    # 2) вечером: если за день не было ни одной записи
     now = datetime.now(TZ)
+
+    # 2) статистика админам раз в день
+    today = now.strftime("%Y-%m-%d")
+    if ADMINS and now.hour >= STATS_HOUR and db.get_meta("stats_sent") != today:
+        db.set_meta("stats_sent", today)
+        text = stats_text(now)
+        for aid in ADMINS:
+            try:
+                await bot.send_message(aid, text)
+            except Exception:
+                log.warning("stats to admin %s failed (он нажал /start в боте?)", aid)
+
+    # 3) вечером: если за день не было ни одной записи
     if now.hour != REMIND_HOUR:
         return
-    today = now.strftime("%Y-%m-%d")
     day_start = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
     for u in db.all_users():
         if not u["reminders"] or u["last_remind"] == today or not allowed(u["id"]):

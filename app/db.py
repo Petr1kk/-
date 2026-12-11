@@ -22,6 +22,15 @@ CREATE TABLE IF NOT EXISTS entries (
     PRIMARY KEY (user_id, id)
 );
 CREATE INDEX IF NOT EXISTS entries_user_ts ON entries(user_id, ts);
+CREATE TABLE IF NOT EXISTS activity (
+    user_id INTEGER NOT NULL,
+    day     TEXT    NOT NULL,
+    PRIMARY KEY (user_id, day)
+);
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT
+);
 """
 
 
@@ -108,3 +117,29 @@ class DB:
         return self.conn.execute(
             "SELECT COUNT(*) FROM entries WHERE user_id=? AND ts>=?", (uid, since_ms)
         ).fetchone()[0]
+
+    # --- статистика (только количества, без содержимого записей)
+    def mark_active(self, uid: int, day: str) -> None:
+        self.conn.execute("INSERT OR IGNORE INTO activity(user_id, day) VALUES(?, ?)", (uid, day))
+        self.conn.commit()
+
+    def get_meta(self, key: str) -> str | None:
+        r = self.conn.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        return r["value"] if r else None
+
+    def set_meta(self, key: str, value: str) -> None:
+        self.conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)", (key, value))
+        self.conn.commit()
+
+    def stats(self, day: str, week_from: str, day_start: int, day_end: int, exclude: set[int]) -> dict:
+        ex = ",".join(str(int(x)) for x in exclude) or "NULL"
+        q = lambda sql, *a: self.conn.execute(sql.replace("{EX}", ex), a).fetchone()[0]
+        return {
+            "users": q("SELECT COUNT(*) FROM users WHERE id NOT IN ({EX})"),
+            "new": q("SELECT COUNT(*) FROM users WHERE id NOT IN ({EX}) AND created>=? AND created<?", day_start // 1000, day_end // 1000),
+            "dau": q("SELECT COUNT(DISTINCT user_id) FROM activity WHERE user_id NOT IN ({EX}) AND day=?", day),
+            "wau": q("SELECT COUNT(DISTINCT user_id) FROM activity WHERE user_id NOT IN ({EX}) AND day>=? AND day<=?", week_from, day),
+            "entries": q("SELECT COUNT(*) FROM entries WHERE user_id NOT IN ({EX}) AND ts>=? AND ts<?", day_start, day_end),
+            "entries_total": q("SELECT COUNT(*) FROM entries WHERE user_id NOT IN ({EX})"),
+            "open": q("SELECT COUNT(*) FROM entries WHERE user_id NOT IN ({EX}) AND open=1"),
+        }
