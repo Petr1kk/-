@@ -25,6 +25,8 @@ from db import DB
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("diary")
+logging.getLogger("aiogram").setLevel(logging.WARNING)  # не пишем в логи, кто и что присылал
+logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "").rstrip("/")
@@ -39,7 +41,7 @@ PORT = int(os.environ.get("PORT", "8080"))
 STATIC = Path(__file__).parent / "static"
 MAX_BODY = 512 * 1024
 
-db = DB(DB_PATH)
+db = DB(DB_PATH, os.environ.get("MASTER_KEY", ""))
 bot = Bot(BOT_TOKEN)
 dp = Dispatcher()
 
@@ -341,16 +343,16 @@ async def reminders_loop():
 async def check_reminders():
     # 1) открытая запись висит долго — спросить, отпустило ли
     for r in db.open_to_nudge(now_ms() - NUDGE_AFTER_MIN * 60_000):
-        uid = r["user_id"]
-        u = db.get_user(uid)
-        if not u or not u["reminders"]:
+        uid = r["uid"]
+        if not r["reminders"]:
+            db.mark_nudged(uid, r["id"])
             continue
-        sit = short(json.loads(r["data"]).get("sit") or "без названия")
+        sit = short(r["data"].get("sit") or "без названия")
         try:
             await bot.send_message(uid, f"Запись «{sit}» всё ещё «в процессе». Отпустило? Можно подвести итог.",
                                    reply_markup=open_kb("Подвести итог"))
         except Exception:
-            log.warning("nudge to %s failed", uid)
+            log.warning("nudge failed")
         db.mark_nudged(uid, r["id"])
 
     now = datetime.now(TZ)
@@ -364,23 +366,24 @@ async def check_reminders():
             try:
                 await bot.send_message(aid, text)
             except Exception:
-                log.warning("stats to admin %s failed (он нажал /start в боте?)", aid)
+                log.warning("stats to admin failed (он нажал /start в боте?)")
 
     # 3) вечером: если за день не было ни одной записи
     if now.hour != REMIND_HOUR:
         return
     day_start = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
     for u in db.all_users():
-        if not u["reminders"] or u["last_remind"] == today or not allowed(u["id"]):
+        uid = u["uid"]
+        if not u["reminders"] or u["last_remind"] == today or not allowed(uid):
             continue
-        db.set_last_remind(u["id"], today)
-        if db.count_since(u["id"], day_start):
+        db.set_last_remind(uid, today)
+        if db.count_since(uid, day_start):
             continue
         try:
-            await bot.send_message(u["id"], "Как прошёл день? Если была тревога — запиши пару слов, пока помнишь.",
+            await bot.send_message(uid, "Как прошёл день? Если была тревога — запиши пару слов, пока помнишь.",
                                    reply_markup=open_kb())
         except Exception:
-            log.warning("reminder to %s failed", u["id"])
+            log.warning("reminder failed")
 
 
 # ---------------------------------------------------------------- запуск
