@@ -50,6 +50,16 @@ CREATE TABLE IF NOT EXISTS activity (
     day TEXT NOT NULL,
     PRIMARY KEY (h, day)
 );
+CREATE TABLE IF NOT EXISTS shares (
+    sid      TEXT PRIMARY KEY,             -- sha256 от токена ссылки (сам токен в базе не лежит открыто)
+    h        TEXT NOT NULL,
+    token    TEXT NOT NULL,                -- зашифрованный токен (чтобы владелец мог скопировать ссылку снова)
+    days     INTEGER NOT NULL,             -- 0 = все записи, иначе последние N дней
+    created  INTEGER NOT NULL,
+    expires  INTEGER,                      -- unix-время или NULL = бессрочно
+    views    INTEGER NOT NULL DEFAULT 0,
+    last_view INTEGER
+);
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -72,6 +82,11 @@ class DB:
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA secure_delete=ON")  # удалённое затирается в файле, а не просто помечается
         self.conn.executescript(SCHEMA)
+        for col in ("pin TEXT", "pin_fails INTEGER NOT NULL DEFAULT 0", "pin_until INTEGER NOT NULL DEFAULT 0"):
+            try:
+                self.conn.execute(f"ALTER TABLE users ADD COLUMN {col}")
+            except sqlite3.OperationalError:
+                pass  # колонка уже есть
         self.conn.commit()
         self._check_key()
 
@@ -237,3 +252,73 @@ class DB:
             "entries_total": q("SELECT COUNT(*) FROM entries WHERE h NOT IN ({EX})"),
             "open": q("SELECT COUNT(*) FROM entries WHERE h NOT IN ({EX}) AND open=1"),
         }
+
+    # --- PIN-код (хранится только хэш scrypt с солью)
+    def has_pin(self, uid: int) -> bool:
+        r = self.conn.execute("SELECT pin FROM users WHERE h=?", (self.h(uid),)).fetchone()
+        return bool(r and r["pin"])
+
+    def set_pin(self, uid: int, pin: str | None) -> None:
+        self.ensure_user(uid)
+        val = None
+        if pin:
+            salt = os.urandom(16)
+            dk = hashlib.scrypt(pin.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
+            val = salt.hex() + ":" + dk.hex()
+        self.conn.execute("UPDATE users SET pin=?, pin_fails=0, pin_until=0 WHERE h=?", (val, self.h(uid)))
+        self.conn.commit()
+
+    def check_pin(self, uid: int, pin: str) -> tuple[bool, int]:
+        """(верно?, сколько секунд ждать). После 5 ошибок — пауза, каждая следующая ошибка её удваивает."""
+        h = self.h(uid)
+        r = self.conn.execute("SELECT pin, pin_fails, pin_until FROM users WHERE h=?", (h,)).fetchone()
+        if not r or not r["pin"]:
+            return True, 0
+        now = int(time.time())
+        if r["pin_until"] > now:
+            return False, r["pin_until"] - now
+        salt, dk = r["pin"].split(":")
+        calc = hashlib.scrypt(pin.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1, dklen=32).hex()
+        if hmac.compare_digest(calc, dk):
+            self.conn.execute("UPDATE users SET pin_fails=0, pin_until=0 WHERE h=?", (h,))
+            self.conn.commit()
+            return True, 0
+        fails = r["pin_fails"] + 1
+        wait = 0 if fails < 5 else min(60 * 2 ** (fails - 5), 24 * 3600)
+        self.conn.execute("UPDATE users SET pin_fails=?, pin_until=? WHERE h=?", (fails, now + wait if wait else 0, h))
+        self.conn.commit()
+        return False, wait
+
+    # --- ссылки для психолога
+    def add_share(self, uid: int, token: str, days: int, expires: int | None) -> None:
+        h = self.h(uid)
+        sid = hashlib.sha256(token.encode()).hexdigest()
+        self.conn.execute("INSERT INTO shares(sid, h, token, days, created, expires) VALUES(?,?,?,?,?,?)",
+                          (sid, h, self._enc(token, "share:" + h), days, int(time.time()), expires))
+        self.conn.commit()
+
+    def list_shares(self, uid: int) -> list[dict]:
+        h = self.h(uid)
+        out = []
+        for r in self.conn.execute("SELECT * FROM shares WHERE h=? ORDER BY created DESC", (h,)).fetchall():
+            if r["expires"] and r["expires"] < time.time():
+                continue
+            out.append({"id": r["sid"][:16], "token": self._dec(r["token"], "share:" + h), "days": r["days"],
+                        "created": r["created"], "expires": r["expires"], "views": r["views"],
+                        "last_view": r["last_view"]})
+        return out
+
+    def delete_share(self, uid: int, short_id: str) -> None:
+        self.conn.execute("DELETE FROM shares WHERE h=? AND substr(sid,1,16)=?", (self.h(uid), short_id))
+        self.conn.commit()
+
+    def open_share(self, token: str) -> dict | None:
+        """По токену из ссылки: владелец (псевдоним + chat id), период. Отмечает просмотр."""
+        sid = hashlib.sha256(token.encode()).hexdigest()
+        r = self.conn.execute("SELECT s.*, u.chat FROM shares s JOIN users u ON u.h=s.h WHERE s.sid=?", (sid,)).fetchone()
+        if not r or (r["expires"] and r["expires"] < time.time()):
+            return None
+        self.conn.execute("UPDATE shares SET views=views+1, last_view=? WHERE sid=?", (int(time.time()), sid))
+        self.conn.commit()
+        return {"h": r["h"], "uid": self._dec(r["chat"], "chat:" + r["h"]), "days": r["days"],
+                "first_view": r["views"] == 0, "expires": r["expires"]}

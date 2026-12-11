@@ -5,7 +5,9 @@
 - фоновая задача шлёт напоминания
 """
 import asyncio
+import html
 import json
+import secrets
 import logging
 import os
 import time
@@ -16,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import (BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup,
+from aiogram.types import (BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup,
                            MenuButtonWebApp, Message, WebAppInfo)
 from aiohttp import web
 
@@ -88,9 +90,26 @@ async def cmd_start(m: Message):
         "• Голосовую можно просто отправить сюда: она прикрепится к записи «в процессе» "
         "(или создаст новую).\n"
         "• Текст, отправленный сюда, тоже станет быстрой записью.\n"
-        "• /reminders — включить или выключить напоминания.",
+        "• /reminders — включить или выключить напоминания.\n"
+        "• /resetpin — сбросить PIN-код, если забыл.",
         reply_markup=open_kb(),
     )
+
+
+@dp.message(Command("resetpin"))
+async def cmd_resetpin(m: Message):
+    if not allowed(m.from_user.id) or not db.has_pin(m.from_user.id):
+        return await m.answer("PIN-код не установлен.")
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Да, сбросить PIN", callback_data="resetpin")]])
+    await m.answer("Сбросить PIN-код? Записи останутся на месте, просто дневник откроется без PIN.", reply_markup=kb)
+
+
+@dp.callback_query(F.data == "resetpin")
+async def cb_resetpin(c: CallbackQuery):
+    db.set_pin(c.from_user.id, None)
+    drop_sessions(db.h(c.from_user.id))
+    await c.message.edit_text("PIN-код сброшен. Поставить новый можно в настройках дневника.")
+    await c.answer()
 
 
 @dp.message(Command("stats"))
@@ -174,6 +193,26 @@ async def on_text(m: Message):
 
 # ---------------------------------------------------------------- API
 
+# Разблокировка PIN-кодом: токен сессии живёт в памяти 15 минут с последнего действия.
+SESSIONS: dict[str, tuple[str, float]] = {}
+SESSION_IDLE = 15 * 60
+PIN_FREE = {"/api/state", "/api/pin/unlock"}
+
+
+def session_ok(request) -> bool:
+    tok = request.headers.get("X-Pin-Token", "")
+    s = SESSIONS.get(tok)
+    if not s or s[0] != db.h(request["uid"]) or s[1] < time.time():
+        return False
+    SESSIONS[tok] = (s[0], time.time() + SESSION_IDLE)
+    return True
+
+
+def drop_sessions(h: str) -> None:
+    for k in [k for k, v in SESSIONS.items() if v[0] == h]:
+        SESSIONS.pop(k, None)
+
+
 @web.middleware
 async def auth_mw(request: web.Request, handler):
     if not request.path.startswith("/api/"):
@@ -186,6 +225,9 @@ async def auth_mw(request: web.Request, handler):
     request["uid"] = user["id"]
     db.ensure_user(user["id"])
     touch(user["id"])
+    request["locked"] = db.has_pin(user["id"]) and not session_ok(request)
+    if request["locked"] and request.path not in PIN_FREE:
+        return web.json_response({"error": "locked"}, status=423)
     return await handler(request)
 
 
@@ -212,11 +254,79 @@ def valid_id(eid: str) -> str:
     return eid
 
 
+def share_view(x: dict) -> dict:
+    x = dict(x)
+    x["url"] = f"{WEBAPP_URL}/s/{x.pop('token')}"
+    return x
+
+
 async def api_state(request):
     uid = request["uid"]
+    if request["locked"]:
+        return web.json_response({"locked": True})
     u = db.get_user(uid)
     return web.json_response({"entries": db.list_entries(uid), "quick": db.get_quick(uid),
-                              "reminders": bool(u["reminders"])})
+                              "reminders": bool(u["reminders"]), "pin": bool(u["pin"]),
+                              "shares": [share_view(x) for x in db.list_shares(uid)]})
+
+
+async def api_pin_unlock(request):
+    body = await read_json(request)
+    ok, wait = db.check_pin(request["uid"], str(body.get("pin", ""))[:12])
+    if not ok:
+        return web.json_response({"error": "wrong", "wait": wait}, status=403)
+    tok = secrets.token_urlsafe(24)
+    SESSIONS[tok] = (db.h(request["uid"]), time.time() + SESSION_IDLE)
+    return web.json_response({"token": tok})
+
+
+async def api_pin_set(request):
+    pin = str((await read_json(request)).get("pin", ""))
+    if not (pin.isdigit() and 4 <= len(pin) <= 8):
+        raise web.HTTPBadRequest(text="PIN: 4–8 цифр")
+    db.set_pin(request["uid"], pin)
+    drop_sessions(db.h(request["uid"]))
+    tok = secrets.token_urlsafe(24)
+    SESSIONS[tok] = (db.h(request["uid"]), time.time() + SESSION_IDLE)
+    return web.json_response({"ok": True, "token": tok})
+
+
+async def api_pin_delete(request):
+    db.set_pin(request["uid"], None)
+    drop_sessions(db.h(request["uid"]))
+    return web.json_response({"ok": True})
+
+
+async def api_share_create(request):
+    if not WEBAPP_URL:
+        raise web.HTTPServiceUnavailable(text="WEBAPP_URL не задан")
+    body = await read_json(request)
+    days = int(body.get("days", 30))
+    exp_days = int(body.get("expires_days", 30))
+    if days not in (7, 14, 30, 90, 0) or exp_days not in (1, 7, 30, 90, 0):
+        raise web.HTTPBadRequest(text="bad period")
+    if len(db.list_shares(request["uid"])) >= 10:
+        raise web.HTTPBadRequest(text="too many links")
+    tok = secrets.token_urlsafe(24)
+    db.add_share(request["uid"], tok, days, int(time.time()) + exp_days * 86400 if exp_days else None)
+    return web.json_response({"ok": True, "url": f"{WEBAPP_URL}/s/{tok}"})
+
+
+async def api_share_delete(request):
+    db.delete_share(request["uid"], request.match_info["id"][:16])
+    return web.json_response({"ok": True})
+
+
+async def api_share_send(request):
+    """Бот присылает ссылку в чат — её удобно переслать психологу."""
+    sid = request.match_info["id"][:16]
+    x = next((x for x in db.list_shares(request["uid"]) if x["id"] == sid), None)
+    if not x:
+        raise web.HTTPNotFound()
+    period = f"последние {x['days']} дней" if x["days"] else "все записи"
+    await bot.send_message(request["uid"], f"Ссылка на дневник для психолога ({period}), только просмотр:\n{share_view(x)['url']}",
+                           disable_web_page_preview=True)
+    return web.json_response({"ok": True})
 
 
 async def api_put_entry(request):
@@ -304,6 +414,88 @@ async def api_send_voice(request):
     return web.json_response({"ok": True})
 
 
+def fmt_dt(ms: int) -> str:
+    d = datetime.fromtimestamp(ms / 1000, TZ)
+    months = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
+    return f"{d.day} {months[d.month - 1]}, {d:%H:%M}"
+
+
+def fmt_dur(ms: int) -> str:
+    m = max(0, round(ms / 60000))
+    return "меньше минуты" if m < 1 else f"{m} мин" if m < 60 else f"{m // 60} ч" + (f" {m % 60} мин" if m % 60 else "")
+
+
+UA_RU = {"Серцебиття": "Сердцебиение", "Дихання": "Дыхание", "Прогулянка": "Прогулка", "Музика": "Музыка"}
+
+
+def val(e: dict, a: str, b: str) -> str:
+    items = [UA_RU.get(x, x) for x in (e.get(a) or []) if isinstance(x, str)]
+    return ", ".join([*items, *([e[b]] if e.get(b) else [])])
+
+
+def level_color(l) -> str:
+    if l is None:
+        return "#9aa79f"
+    return f"hsl({round(140 - l * 13)} {55 + l * 2}% {44 if l > 6 else 40}%)"
+
+
+async def share_page(request):
+    s = db.open_share(request.match_info["token"][:64])
+    headers = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer"}
+    if not s:
+        return web.Response(text=SHARE_HTML.replace("{BODY}", '<p class="empty">Ссылка недействительна или доступ закрыт.</p>')
+                            .replace("{SUB}", ""), content_type="text/html", headers=headers, status=404)
+    if s["first_view"]:
+        try:
+            await bot.send_message(s["uid"], "👀 Ссылку для психолога только что открыли впервые.")
+        except Exception:
+            pass
+    rows = [e for e in db.list_entries(s["uid"])
+            if not s["days"] or e.get("ts", 0) >= (time.time() - s["days"] * 86400) * 1000]
+    esc = html.escape
+    lv = [e["level"] for e in rows if isinstance(e.get("level"), int)]
+    sub = (f"{'Последние ' + str(s['days']) + ' дней' if s['days'] else 'Все записи'} · записей: {len(rows)}"
+           + (f" · средний уровень: {sum(lv) / len(lv):.1f}" if lv else ""))
+    parts = []
+    for e in rows:
+        l0, l1 = e.get("level"), e.get("levelEnd")
+        badge = f"{'–' if l0 is None else l0}→{l1}" if l1 is not None else ("–" if l0 is None else str(l0))
+        meta = fmt_dt(e.get("ts", 0))
+        if e.get("open"):
+            meta += " · в процессе"
+        elif e.get("endTs"):
+            meta += " · длилось " + fmt_dur(e["endTs"] - e["ts"])
+        fields = [("Ситуация / Триггер", val(e, "sitQ", "sit")), ("Что я чувствую в теле", val(e, "body", "bodyT")),
+                  ("Какие мысли были?", val(e, "thQ", "th")), ("Что помогло / Что я сделал?", val(e, "help", "helpT")),
+                  ("Комментарий", val(e, "noteQ", "note")), ("Итог", e.get("summary") or "")]
+        dl = "".join(f"<dt>{esc(k)}</dt><dd>{esc(str(v))}</dd>" for k, v in fields if v)
+        if any(isinstance(v, dict) for v in e.get("voice", [])):
+            dl += "<dt>Голосовая</dt><dd>есть (в дневнике владельца)</dd>"
+        parts.append(f'<article><div class="b" style="background:{level_color(l1 if l1 is not None else l0)}">{esc(badge)}</div>'
+                     f'<div><div class="m">{esc(meta)}</div><dl>{dl}</dl></div></article>')
+    body = "".join(parts) or '<p class="empty">За этот период записей нет.</p>'
+    return web.Response(text=SHARE_HTML.replace("{SUB}", esc(sub)).replace("{BODY}", body),
+                        content_type="text/html", headers=headers)
+
+
+SHARE_HTML = """<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Дневник тревоги — просмотр</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f3,#0c1510);--card:light-dark(#fff,#13201a);--ink:light-dark(#14201a,#e6efe8);--mut:light-dark(#5d6d63,#98aa9e);--g:light-dark(#0f4c25,#7fd09a);--line:light-dark(#cfdcd2,#33503f)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{background:var(--g);color:light-dark(#fff,#0c1510);padding:24px max(4vw,16px)}header div{max-width:760px;margin:0 auto}
+h1{margin:0;font-size:28px}header p{margin:4px 0 0;opacity:.85;font-size:14px}
+main{max-width:760px;margin:0 auto;padding:16px max(4vw,16px) 40px}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;display:grid;grid-template-columns:56px 1fr;gap:12px;break-inside:avoid}
+.b{width:56px;height:48px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:800}
+.m{font-size:13px;color:var(--mut);font-weight:600;margin-bottom:6px}
+dl{margin:0;display:grid;gap:6px}dt{font-size:12px;font-weight:700;color:var(--g);text-transform:none}dd{margin:0;overflow-wrap:anywhere}
+.empty{color:var(--mut);text-align:center;padding:30px}.note{font-size:12px;color:var(--mut);text-align:center;margin-top:20px}
+@media print{header{background:none;color:#000}article{border-color:#999}}
+</style></head><body><header><div><h1>Дневник тревоги</h1><p>{SUB}</p></div></header>
+<main>{BODY}<p class="note">Только просмотр. Доступ открыл владелец дневника и может закрыть его в любой момент.</p></main></body></html>"""
+
+
 async def index(request):
     resp = web.FileResponse(STATIC / "index.html")
     resp.headers["Cache-Control"] = "no-cache"
@@ -326,6 +518,13 @@ def make_app() -> web.Application:
     app.router.add_post("/api/import", api_import)
     app.router.add_post("/api/send/report", api_send_report)
     app.router.add_post("/api/voice/{id}/{idx}", api_send_voice)
+    app.router.add_post("/api/pin/unlock", api_pin_unlock)
+    app.router.add_put("/api/pin", api_pin_set)
+    app.router.add_delete("/api/pin", api_pin_delete)
+    app.router.add_post("/api/shares", api_share_create)
+    app.router.add_delete("/api/shares/{id}", api_share_delete)
+    app.router.add_post("/api/shares/{id}/send", api_share_send)
+    app.router.add_get("/s/{token}", share_page)
     return app
 
 
