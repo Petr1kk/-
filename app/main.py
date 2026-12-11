@@ -24,6 +24,7 @@ from aiohttp import web
 
 from auth import validate_init_data
 from db import DB
+from texts import MOODS, t
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("diary")
@@ -37,7 +38,6 @@ ADMINS = {int(x) for x in os.environ.get("ADMIN_IDS", "").replace(" ", "").split
 STATS_HOUR = int(os.environ.get("STATS_HOUR", "12"))
 DB_PATH = os.environ.get("DB_PATH", "/data/diary.db")
 TZ = ZoneInfo(os.environ.get("TZ_NAME", "Europe/Kyiv"))
-REMIND_HOUR = int(os.environ.get("REMIND_HOUR", "21"))
 NUDGE_AFTER_MIN = int(os.environ.get("NUDGE_AFTER_MIN", "120"))
 PORT = int(os.environ.get("PORT", "8080"))
 STATIC = Path(__file__).parent / "static"
@@ -50,29 +50,32 @@ dp = Dispatcher()
 
 BOT_USERNAME = ""
 
-TRUST_RULES = (
-    "Как поступать, если тебя попросят код:\n"
-    "1. Никогда не отправляй код в ответ на сообщение в чате — даже если пишут с аккаунта этого человека. "
-    "Телефон могли украсть.\n"
-    "2. Сначала убедись, что это действительно он: позвони голосом или встреться лично. "
-    "Можно договориться о контрольном вопросе, ответ на который знаете только вы двое.\n"
-    "3. Только после этого продиктуй код (лучше голосом).\n"
-    "4. Храни это сообщение. Если код поменяется, бот пришлёт новый, старый перестанет работать."
-)
 
-
-def help_url() -> str:
-    return f"{WEBAPP_URL}/help" if WEBAPP_URL else ""
+def help_url(lang: str = "ru") -> str:
+    return f"{WEBAPP_URL}/help" + ("?lang=uk" if lang == "uk" else "") if WEBAPP_URL else ""
 
 
 def allowed(uid: int) -> bool:
     return not ALLOWED or uid in ALLOWED
 
 
-def open_kb(text: str = "Открыть дневник") -> InlineKeyboardMarkup | None:
+def init_user(uid: int, lang_code: str | None = None) -> None:
+    """Создаёт пользователя; при первом контакте берёт язык из Telegram."""
+    db.ensure_user(uid)
+    if not db.has_prefs(uid):
+        p = db.get_prefs(uid)
+        p["lang"] = "uk" if (lang_code or "").startswith("uk") else "ru"
+        db.set_prefs(uid, p)
+
+
+def lang_of(uid: int) -> str:
+    return db.get_prefs(uid).get("lang", "ru")
+
+
+def open_kb(lang: str = "ru", key: str = "open") -> InlineKeyboardMarkup | None:
     if not WEBAPP_URL:
         return None
-    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=text, web_app=WebAppInfo(url=WEBAPP_URL))]])
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=t(lang, key), web_app=WebAppInfo(url=WEBAPP_URL))]])
 
 
 def touch(uid: int) -> None:
@@ -93,24 +96,27 @@ def short(s: str, n: int = 40) -> str:
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
+def sit_of(e: dict, lang: str) -> str:
+    parts = [x for x in (e.get("sitQ") or []) if isinstance(x, str)] + ([e["sit"]] if e.get("sit") else [])
+    return short(", ".join(parts) or t(lang, "untitled"))
+
+
 # ---------------------------------------------------------------- бот
 
 @dp.message(CommandStart(deep_link=True, magic=F.args.startswith("trust_")))
 async def cmd_start_trust(m: Message):
     token = m.text.split(maxsplit=1)[1][len("trust_"):][:64]
     inv = db.find_invite(token)
+    lang = "uk" if (m.from_user.language_code or "").startswith("uk") else "ru"
     if not inv:
-        return await m.answer("Приглашение недействительно или устарело. Попроси прислать новое.")
+        return await m.answer(t(lang, "trust_invalid"))
     if inv["uid"] == m.from_user.id:
-        return await m.answer("Это приглашение нужно отправить другому человеку, а не себе 🙂")
+        return await m.answer(t(lang, "trust_self"))
+    lang = lang_of(inv["uid"])
     kb = InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="Согласиться", callback_data="trust_ok:" + token),
-        InlineKeyboardButton(text="Отказаться", callback_data="trust_no:" + token)]])
-    await m.answer(
-        "Тебя просят стать доверенным человеком для личного дневника.\n\n"
-        "Что это значит: ты будешь хранить код восстановления. Если владелец забудет PIN-код, "
-        "он попросит у тебя этот код. Сами записи тебе не приходят и недоступны.\n\n" + TRUST_RULES,
-        reply_markup=kb)
+        InlineKeyboardButton(text=t(lang, "trust_yes"), callback_data="trust_ok:" + token),
+        InlineKeyboardButton(text=t(lang, "trust_no"), callback_data="trust_no:" + token)]])
+    await m.answer(t(lang, "trust_ask") + t(lang, "trust_rules"), reply_markup=kb)
 
 
 @dp.callback_query(F.data.startswith("trust_"))
@@ -118,34 +124,36 @@ async def cb_trust(c: CallbackQuery):
     action, token = c.data.split(":", 1)
     inv = db.find_invite(token)
     if not inv:
-        await c.message.edit_text("Приглашение недействительно или устарело.")
+        await c.message.edit_text(t("ru", "trust_invalid"))
         return await c.answer()
+    lang = lang_of(inv["uid"])
     if action == "trust_no":
-        await c.message.edit_text("Ты отказался(ась). Ничего не сохранено.")
+        await c.message.edit_text(t(lang, "trust_declined"))
         try:
-            await bot.send_message(inv["uid"], "Человек отказался быть доверенным. Можно пригласить кого-то другого.")
+            await bot.send_message(inv["uid"], t(lang, "trust_declined_owner"))
         except Exception:
             pass
         return await c.answer()
-    name = (c.from_user.first_name or "Без имени")[:64]
+    name = (c.from_user.first_name or t(lang, "no_name"))[:64]
     db.set_trusted(inv["uid"], c.from_user.id, name)
     code = db.recovery_code(inv["uid"])
-    await c.message.edit_text("Готово, ты доверенный человек. Код восстановления — в следующем сообщении.")
+    await c.message.edit_text(t(lang, "trust_done"))
     if code:
-        await bot.send_message(c.from_user.id, f"🔐 Код восстановления: <code>{code}</code>\n\n" + TRUST_RULES,
-                               parse_mode="HTML")
+        await bot.send_message(c.from_user.id, t(lang, "trust_code", code=code) + t(lang, "trust_rules"), parse_mode="HTML")
     try:
-        await bot.send_message(inv["uid"], f"✅ {name} теперь твой доверенный человек и хранит копию кода восстановления.")
+        await bot.send_message(inv["uid"], t(lang, "trust_owner_ok", name=name))
     except Exception:
         pass
     await c.answer()
 
 
-async def notify_trusted(uid: int, text: str) -> None:
-    t = db.get_trusted(uid)
-    if t:
+async def notify_trusted(uid: int, key: str, **kw) -> None:
+    tr = db.get_trusted(uid)
+    if tr:
+        lang = lang_of(uid)
+        text = t(lang, key, **kw) + (t(lang, "trust_rules") if key == "trust_new_code" else "")
         try:
-            await bot.send_message(t["chat"], text, parse_mode="HTML")
+            await bot.send_message(tr["chat"], text, parse_mode="HTML")
         except Exception:
             log.warning("trusted notify failed")
 
@@ -153,38 +161,25 @@ async def notify_trusted(uid: int, text: str) -> None:
 @dp.message(CommandStart())
 async def cmd_start(m: Message):
     if not allowed(m.from_user.id):
-        return await m.answer("Это личный дневник, доступ закрыт.")
-    db.ensure_user(m.from_user.id)
+        return await m.answer(t("ru", "closed"))
+    init_user(m.from_user.id, m.from_user.language_code)
     touch(m.from_user.id)
-    await m.answer(
-        "Привет! Это твой дневник тревоги.\n\n"
-        "• Открой дневник кнопкой ниже или через кнопку меню слева от поля ввода.\n"
-        "• Голосовую можно просто отправить сюда: она прикрепится к записи «в процессе» "
-        "(или создаст новую).\n"
-        "• Текст, отправленный сюда, тоже станет быстрой записью.\n"
-        "• /reminders — включить или выключить напоминания.\n"
-        "• /help — как всё устроено и политика конфиденциальности.",
-        reply_markup=open_kb(),
-    )
+    lang = lang_of(m.from_user.id)
+    await m.answer(t(lang, "start"), reply_markup=open_kb(lang))
 
 
 @dp.message(Command("resetpin"))
 async def cmd_resetpin(m: Message):
-    await m.answer(
-        "Сбросить PIN можно только кодом восстановления — так никто, у кого в руках твой телефон, "
-        "не откроет и не удалит записи.\n\n"
-        "Открой дневник → на экране PIN нажми «Забыл PIN» → введи код.\n"
-        "Нет кода? Попроси его у доверенного человека — голосом или лично.\n"
-        "Нет ни кода, ни доверенного — записи остаются закрытыми, но никуда не деваются.",
-        reply_markup=open_kb())
+    lang = lang_of(m.from_user.id)
+    await m.answer(t(lang, "resetpin"), reply_markup=open_kb(lang))
 
 
 @dp.message(Command("help", "privacy"))
 async def cmd_help(m: Message):
-    url = help_url()
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Как всё устроено", url=url)]]) if url else None
-    await m.answer("Как работает дневник, PIN, код восстановления, доверенный человек, доступ для психолога "
-                   "и что происходит с данными — всё на одной странице.", reply_markup=kb)
+    lang = lang_of(m.from_user.id)
+    url = help_url(lang)
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=t(lang, "help_btn"), url=url)]]) if url else None
+    await m.answer(t(lang, "help"), reply_markup=kb)
 
 
 @dp.message(Command("stats"))
@@ -216,10 +211,44 @@ def stats_text(now: datetime, today: bool = False) -> str:
 async def cmd_reminders(m: Message):
     if not allowed(m.from_user.id):
         return
-    db.ensure_user(m.from_user.id)
-    on = not bool(db.get_user(m.from_user.id)["reminders"])
-    db.set_reminders(m.from_user.id, on)
-    await m.answer("Напоминания включены 🔔" if on else "Напоминания выключены 🔕")
+    init_user(m.from_user.id, m.from_user.language_code)
+    p = db.get_prefs(m.from_user.id)
+    any_on = p["morning"]["on"] or p["evening"]["on"] or p["nudge"]
+    if any_on:
+        p["morning"]["on"] = p["evening"]["on"] = p["nudge"] = False
+    else:
+        p["evening"]["on"] = p["nudge"] = True
+    db.set_prefs(m.from_user.id, p)
+    await m.answer(t(p["lang"], "rem_off" if any_on else "rem_on"))
+
+
+def sleep_kb(lang: str, day: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text=lbl, callback_data=f"ci:s:{i + 1}:{day}") for i, lbl in enumerate(t(lang, "sleep"))]])
+
+
+def mood_kb(day: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text=e, callback_data=f"ci:m:{i + 1}:{day}") for i, e in enumerate(MOODS)]])
+
+
+@dp.callback_query(F.data.startswith("ci:"))
+async def cb_checkin(c: CallbackQuery):
+    uid = c.from_user.id
+    if not allowed(uid):
+        return await c.answer()
+    _, kind, val, day = c.data.split(":", 3)
+    lang = lang_of(uid)
+    v = int(val)
+    if kind == "s" and 1 <= v <= 3:
+        db.set_checkin(uid, day, {"sleep": v})
+        touch(uid)
+        await c.message.edit_text(t(lang, "mood_q"), reply_markup=mood_kb(day))
+    elif kind == "m" and 1 <= v <= 5:
+        ci = db.set_checkin(uid, day, {"mood": v})
+        sleep = t(lang, "sleep")[ci["sleep"] - 1].split(" ", 1)[0] if ci.get("sleep") else "—"
+        await c.message.edit_text(t(lang, "ci_done", sleep=sleep, mood=MOODS[v - 1]))
+    await c.answer()
 
 
 async def attach_to_open(uid: int, field: str, value) -> tuple[dict, bool]:
@@ -244,26 +273,26 @@ async def attach_to_open(uid: int, field: str, value) -> tuple[dict, bool]:
 async def on_voice(m: Message):
     if not allowed(m.from_user.id):
         return
+    init_user(m.from_user.id, m.from_user.language_code)
+    lang = lang_of(m.from_user.id)
     media = m.voice or m.audio or m.video_note
     kind = "voice" if m.voice else "audio" if m.audio else "video_note"
     entry, created = await attach_to_open(
         m.from_user.id, "voice", {"tg": media.file_id, "kind": kind, "dur": getattr(media, "duration", 0) or 0}
     )
-    if created:
-        text = "Создал новую запись «в процессе» и прикрепил голосовую. Дополни её и подведи итог, когда отпустит."
-    else:
-        text = f"Прикрепил к записи «{short(entry.get('sit') or 'без названия')}»."
-    await m.reply(text, reply_markup=open_kb())
+    text = t(lang, "voice_new") if created else t(lang, "voice_add", sit=sit_of(entry, lang))
+    await m.reply(text, reply_markup=open_kb(lang))
 
 
 @dp.message(F.text & ~F.text.startswith("/"))
 async def on_text(m: Message):
     if not allowed(m.from_user.id):
         return
+    init_user(m.from_user.id, m.from_user.language_code)
+    lang = lang_of(m.from_user.id)
     entry, created = await attach_to_open(m.from_user.id, "text", m.text.strip()[:4000])
-    text = ("Записал как новую запись «в процессе» (в «Ситуацию»)." if created
-            else f"Добавил в комментарий к записи «{short(entry.get('sit') or 'без названия')}».")
-    await m.reply(text, reply_markup=open_kb())
+    text = t(lang, "text_new") if created else t(lang, "text_add", sit=sit_of(entry, lang))
+    await m.reply(text, reply_markup=open_kb(lang))
 
 
 # ---------------------------------------------------------------- API
@@ -291,14 +320,17 @@ def drop_sessions(h: str) -> None:
 @web.middleware
 async def auth_mw(request: web.Request, handler):
     if not request.path.startswith("/api/"):
-        return await handler(request)
+        resp = await handler(request)
+        if request.path.startswith("/static/"):
+            resp.headers["Cache-Control"] = "no-cache"
+        return resp
     user = validate_init_data(request.headers.get("X-Telegram-Init-Data", ""), BOT_TOKEN)
     if not user:
         return web.json_response({"error": "unauthorized"}, status=401)
     if not allowed(user["id"]):
         return web.json_response({"error": "forbidden"}, status=403)
     request["uid"] = user["id"]
-    db.ensure_user(user["id"])
+    init_user(user["id"], user.get("language_code"))
     touch(user["id"])
     request["locked"] = db.has_pin(user["id"]) and not session_ok(request)
     if request["locked"] and request.path not in PIN_FREE:
@@ -341,7 +373,8 @@ async def api_state(request):
         return web.json_response({"locked": True})
     u = db.get_user(uid)
     return web.json_response({"entries": db.list_entries(uid), "quick": db.get_quick(uid),
-                              "reminders": bool(u["reminders"]), "pin": bool(u["pin"]), "retain": u["retain"],
+                              "prefs": db.get_prefs(uid), "checkins": db.get_checkins(uid),
+                              "pin": bool(u["pin"]), "retain": u["retain"],
                               "trusted": (db.get_trusted(uid) or {}).get("name"),
                               "invite": bool(u["invite"] and (u["invite_exp"] or 0) > time.time()),
                               "shares": [share_view(x) for x in db.list_shares(uid)]})
@@ -366,8 +399,7 @@ async def api_pin_set(request):
     drop_sessions(db.h(uid))
     tok = secrets.token_urlsafe(24)
     SESSIONS[tok] = (db.h(uid), time.time() + SESSION_IDLE)
-    await notify_trusted(uid, f"🔐 Код восстановления обновился. Новый код: <code>{code}</code>\n"
-                              "Старый больше не работает.\n\n" + TRUST_RULES)
+    await notify_trusted(uid, "trust_new_code", code=code)
     return web.json_response({"ok": True, "token": tok, "code": code})
 
 
@@ -375,8 +407,7 @@ async def api_pin_delete(request):
     uid = request["uid"]
     db.set_pin(uid, None)
     drop_sessions(db.h(uid))
-    await notify_trusted(uid, "PIN-код в дневнике выключен — код восстановления больше не нужен, его можно удалить. "
-                              "Ты больше не доверенный человек.")
+    await notify_trusted(uid, "trust_pin_off")
     db.clear_trusted(uid)
     return web.json_response({"ok": True})
 
@@ -389,12 +420,10 @@ async def api_pin_recover(request):
         return web.json_response({"error": "wrong", "wait": wait}, status=403)
     db.set_pin(uid, None)
     drop_sessions(db.h(uid))
-    await notify_trusted(uid, "ℹ️ PIN-код в дневнике сбросили кодом восстановления. Если тебе позвонят и попросят код — "
-                              "старый уже не работает, новый придёт, когда PIN поставят снова.")
+    await notify_trusted(uid, "trust_pin_reset")
     db.clear_trusted(uid)
     try:
-        await bot.send_message(uid, "🔓 PIN-код сброшен кодом восстановления. Если это был не ты — "
-                                    "срочно поставь новый PIN в настройках дневника.")
+        await bot.send_message(uid, t(lang_of(uid), "pin_reset_owner"))
     except Exception:
         pass
     return web.json_response({"ok": True})
@@ -402,7 +431,7 @@ async def api_pin_recover(request):
 
 async def api_delete_me(request):
     uid = request["uid"]
-    await notify_trusted(uid, "Владелец удалил свой дневник. Сохранённый код восстановления больше не нужен.")
+    await notify_trusted(uid, "trust_wiped")
     db.delete_user(uid)
     drop_sessions(db.h(uid))
     return web.json_response({"ok": True})
@@ -421,7 +450,7 @@ async def api_trust_invite(request):
 
 async def api_trust_delete(request):
     uid = request["uid"]
-    await notify_trusted(uid, "Тебя убрали из доверенных людей для дневника. Сохранённый код можно удалить.")
+    await notify_trusted(uid, "trust_removed")
     db.clear_trusted(uid)
     return web.json_response({"ok": True})
 
@@ -452,8 +481,9 @@ async def api_share_send(request):
     x = next((x for x in db.list_shares(request["uid"]) if x["id"] == sid), None)
     if not x:
         raise web.HTTPNotFound()
-    period = f"последние {x['days']} дней" if x["days"] else "все записи"
-    await bot.send_message(request["uid"], f"Ссылка на дневник для психолога ({period}), только просмотр:\n{share_view(x)['url']}",
+    lang = lang_of(request["uid"])
+    period = t(lang, "period_days", n=x["days"]) if x["days"] else t(lang, "period_all")
+    await bot.send_message(request["uid"], t(lang, "share_sent", period=period, url=share_view(x)["url"]),
                            disable_web_page_preview=True)
     return web.json_response({"ok": True})
 
@@ -476,10 +506,70 @@ async def api_put_quick(request):
     return web.json_response({"ok": True})
 
 
+CHEER_THEMES = {"cats", "dogs", "nature", "space", "food", "music", "anime", "memes"}
+
+
+def clean_prefs(cur: dict, body: dict) -> dict:
+    """Принимает только известные настройки с допустимыми значениями."""
+    p = json.loads(json.dumps(cur))
+    if body.get("lang") in ("ru", "uk"):
+        p["lang"] = body["lang"]
+    if body.get("theme") in ("auto", "light", "dark"):
+        p["theme"] = body["theme"]
+    if body.get("accent") in ("green", "blue", "violet", "orange", "rose"):
+        p["accent"] = body["accent"]
+    if "onboarded" in body:
+        p["onboarded"] = bool(body["onboarded"])
+    for k, lo, hi in (("morning", 5, 12), ("evening", 17, 23)):
+        v = body.get(k)
+        if isinstance(v, dict):
+            if "on" in v:
+                p[k]["on"] = bool(v["on"])
+            if isinstance(v.get("h"), int) and lo <= v["h"] <= hi:
+                p[k]["h"] = v["h"]
+            if v.get("m") in (0, 15, 30, 45):
+                p[k]["m"] = v["m"]
+    if "nudge" in body:
+        p["nudge"] = bool(body["nudge"])
+    c = body.get("cheer")
+    if isinstance(c, dict):
+        if "on" in c:
+            p["cheer"]["on"] = bool(c["on"])
+        if isinstance(c.get("themes"), list):
+            p["cheer"]["themes"] = [x for x in c["themes"] if x in CHEER_THEMES][:8] or ["cats"]
+        if c.get("tone") in ("soft", "fun"):
+            p["cheer"]["tone"] = c["tone"]
+        if "mat" in c:
+            p["cheer"]["mat"] = bool(c["mat"])
+    if isinstance(body.get("helps"), list):
+        p["helps"] = [str(x).strip()[:140] for x in body["helps"] if str(x).strip()][:20]
+    return p
+
+
+async def api_prefs(request):
+    uid = request["uid"]
+    p = clean_prefs(db.get_prefs(uid), await read_json(request))
+    db.set_prefs(uid, p)
+    return web.json_response({"ok": True, "prefs": p})
+
+
+async def api_checkin(request):
+    body = await read_json(request)
+    day = str(body.get("day", ""))
+    try:
+        datetime.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        raise web.HTTPBadRequest(text="bad day")
+    patch = {}
+    if isinstance(body.get("sleep"), int) and 1 <= body["sleep"] <= 3:
+        patch["sleep"] = body["sleep"]
+    if isinstance(body.get("mood"), int) and 1 <= body["mood"] <= 5:
+        patch["mood"] = body["mood"]
+    return web.json_response({"ok": True, "checkin": db.set_checkin(request["uid"], day, patch)})
+
+
 async def api_settings(request):
     body = await read_json(request)
-    if "reminders" in body:
-        db.set_reminders(request["uid"], bool(body["reminders"]))
     if "retain" in body:
         days = int(body["retain"])
         if days not in (0, 30, 90, 365):
@@ -537,7 +627,7 @@ async def api_send_voice(request):
     if not isinstance(v, dict) or not v.get("tg"):
         raise web.HTTPNotFound()
     when = datetime.fromtimestamp(entry["ts"] / 1000, TZ).strftime("%d.%m %H:%M")
-    caption = f"Голосовая к записи {when}"
+    caption = t(lang_of(uid), "voice_caption", when=when)
     kind = v.get("kind")
     if kind == "audio":
         await bot.send_audio(uid, v["tg"], caption=caption)
@@ -548,72 +638,77 @@ async def api_send_voice(request):
     return web.json_response({"ok": True})
 
 
-def fmt_dt(ms: int) -> str:
+def fmt_dt(ms: int, lang: str) -> str:
     d = datetime.fromtimestamp(ms / 1000, TZ)
-    months = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
-    return f"{d.day} {months[d.month - 1]}, {d:%H:%M}"
+    return f"{d.day} {t(lang, 'months')[d.month - 1]}, {d:%H:%M}"
 
 
-def fmt_dur(ms: int) -> str:
+def fmt_dur(ms: int, lang: str) -> str:
     m = max(0, round(ms / 60000))
-    return "меньше минуты" if m < 1 else f"{m} мин" if m < 60 else f"{m // 60} ч" + (f" {m % 60} мин" if m % 60 else "")
-
-
-UA_RU = {"Серцебиття": "Сердцебиение", "Дихання": "Дыхание", "Прогулянка": "Прогулка", "Музика": "Музыка"}
+    mn, hh = t(lang, "min"), t(lang, "h")
+    return t(lang, "dur_lt") if m < 1 else f"{m} {mn}" if m < 60 else f"{m // 60} {hh}" + (f" {m % 60} {mn}" if m % 60 else "")
 
 
 def val(e: dict, a: str, b: str) -> str:
-    items = [UA_RU.get(x, x) for x in (e.get(a) or []) if isinstance(x, str)]
+    items = [x for x in (e.get(a) or []) if isinstance(x, str)]
     return ", ".join([*items, *([e[b]] if e.get(b) else [])])
 
 
-def level_color(l) -> str:
-    if l is None:
+def level_color(lv) -> str:
+    if lv is None:
         return "#9aa79f"
-    return f"hsl({round(140 - l * 13)} {55 + l * 2}% {44 if l > 6 else 40}%)"
+    return f"hsl({round(140 - lv * 13)} {55 + lv * 2}% {44 if lv > 6 else 40}%)"
+
+
+def share_html(lang: str, sub: str, body: str) -> str:
+    return (SHARE_HTML.replace("{LANG}", lang).replace("{TITLE}", t(lang, "sh_title")).replace("{H1}", t(lang, "sh_h1"))
+            .replace("{NOTE}", t(lang, "sh_note")).replace("{SUB}", sub).replace("{BODY}", body))
 
 
 async def share_page(request):
     s = db.open_share(request.match_info["token"][:64])
     headers = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer"}
+    esc = html.escape
     if not s:
-        return web.Response(text=SHARE_HTML.replace("{BODY}", '<p class="empty">Ссылка недействительна или доступ закрыт.</p>')
-                            .replace("{SUB}", ""), content_type="text/html", headers=headers, status=404)
+        return web.Response(text=share_html("ru", "", f'<p class="empty">{t("ru", "sh_invalid")}</p>'),
+                            content_type="text/html", headers=headers, status=404)
+    lang = lang_of(s["uid"])
     if s["first_view"]:
         try:
-            await bot.send_message(s["uid"], "👀 Ссылку для психолога только что открыли впервые.")
+            await bot.send_message(s["uid"], t(lang, "share_opened"))
         except Exception:
             pass
     rows = [e for e in db.list_entries(s["uid"])
             if not s["days"] or e.get("ts", 0) >= (time.time() - s["days"] * 86400) * 1000]
-    esc = html.escape
     lv = [e["level"] for e in rows if isinstance(e.get("level"), int)]
-    sub = (f"{'Последние ' + str(s['days']) + ' дней' if s['days'] else 'Все записи'} · записей: {len(rows)}"
-           + (f" · средний уровень: {sum(lv) / len(lv):.1f}" if lv else ""))
+    sub = " · ".join(x for x in [t(lang, "sh_last", n=s["days"]) if s["days"] else t(lang, "sh_all"),
+                                 t(lang, "sh_count", n=len(rows)),
+                                 t(lang, "sh_avg", v=f"{sum(lv) / len(lv):.1f}") if lv else ""] if x)
     parts = []
     for e in rows:
         l0, l1 = e.get("level"), e.get("levelEnd")
         badge = f"{'–' if l0 is None else l0}→{l1}" if l1 is not None else ("–" if l0 is None else str(l0))
-        meta = fmt_dt(e.get("ts", 0))
+        meta = fmt_dt(e.get("ts", 0), lang)
         if e.get("open"):
-            meta += " · в процессе"
+            meta += " · " + t(lang, "sh_open")
         elif e.get("endTs"):
-            meta += " · длилось " + fmt_dur(e["endTs"] - e["ts"])
-        fields = [("Ситуация / Триггер", val(e, "sitQ", "sit")), ("Что я чувствую в теле", val(e, "body", "bodyT")),
-                  ("Какие мысли были?", val(e, "thQ", "th")), ("Что помогло / Что я сделал?", val(e, "help", "helpT")),
-                  ("Комментарий", val(e, "noteQ", "note")), ("Итог", e.get("summary") or "")]
-        dl = "".join(f"<dt>{esc(k)}</dt><dd>{esc(str(v))}</dd>" for k, v in fields if v)
+            meta += " · " + t(lang, "sh_dur", d=fmt_dur(e["endTs"] - e["ts"], lang))
+        body_parts = [x for x in (e.get("bodyMap") or []) if isinstance(x, str)]
+        fields = [("f_sit", val(e, "sitQ", "sit")),
+                  ("f_body", ", ".join(x for x in [", ".join(body_parts), val(e, "body", "bodyT")] if x)),
+                  ("f_th", val(e, "thQ", "th")), ("f_help", val(e, "help", "helpT")),
+                  ("f_note", val(e, "noteQ", "note")), ("f_sum", e.get("summary") or "")]
+        dl = "".join(f"<dt>{esc(t(lang, k))}</dt><dd>{esc(str(v))}</dd>" for k, v in fields if v)
         if any(isinstance(v, dict) for v in e.get("voice", [])):
-            dl += "<dt>Голосовая</dt><dd>есть (в дневнике владельца)</dd>"
+            dl += f"<dt>{t(lang, 'sh_voice')}</dt><dd>{t(lang, 'sh_voice_v')}</dd>"
         parts.append(f'<article><div class="b" style="background:{level_color(l1 if l1 is not None else l0)}">{esc(badge)}</div>'
                      f'<div><div class="m">{esc(meta)}</div><dl>{dl}</dl></div></article>')
-    body = "".join(parts) or '<p class="empty">За этот период записей нет.</p>'
-    return web.Response(text=SHARE_HTML.replace("{SUB}", esc(sub)).replace("{BODY}", body),
-                        content_type="text/html", headers=headers)
+    body = "".join(parts) or f'<p class="empty">{t(lang, "sh_empty")}</p>'
+    return web.Response(text=share_html(lang, esc(sub), body), content_type="text/html", headers=headers)
 
 
-SHARE_HTML = """<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>Дневник тревоги — просмотр</title>
+SHARE_HTML = """<!DOCTYPE html><html lang="{LANG}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>{TITLE}</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f7f3,#0c1510);--card:light-dark(#fff,#13201a);--ink:light-dark(#14201a,#e6efe8);--mut:light-dark(#5d6d63,#98aa9e);--g:light-dark(#0f4c25,#7fd09a);--line:light-dark(#cfdcd2,#33503f)}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -626,8 +721,8 @@ article{background:var(--card);border:1px solid var(--line);border-radius:14px;p
 dl{margin:0;display:grid;gap:6px}dt{font-size:12px;font-weight:700;color:var(--g);text-transform:none}dd{margin:0;overflow-wrap:anywhere}
 .empty{color:var(--mut);text-align:center;padding:30px}.note{font-size:12px;color:var(--mut);text-align:center;margin-top:20px}
 @media print{header{background:none;color:#000}article{border-color:#999}}
-</style></head><body><header><div><h1>Дневник тревоги</h1><p>{SUB}</p></div></header>
-<main>{BODY}<p class="note">Только просмотр. Доступ открыл владелец дневника и может закрыть его в любой момент.</p></main></body></html>"""
+</style></head><body><header><div><h1>{H1}</h1><p>{SUB}</p></div></header>
+<main>{BODY}<p class="note">{NOTE}</p></main></body></html>"""
 
 
 async def index(request):
@@ -637,7 +732,8 @@ async def index(request):
 
 
 async def help_page(request):
-    resp = web.FileResponse(STATIC / "help.html")
+    name = "help_uk.html" if request.query.get("lang") == "uk" else "help.html"
+    resp = web.FileResponse(STATIC / name)
     resp.headers["Cache-Control"] = "no-cache"
     return resp
 
@@ -670,6 +766,9 @@ def make_app() -> web.Application:
     app.router.add_delete("/api/trust", api_trust_delete)
     app.router.add_get("/help", help_page)
     app.router.add_delete("/api/me", api_delete_me)
+    app.router.add_put("/api/prefs", api_prefs)
+    app.router.add_put("/api/checkin", api_checkin)
+    app.router.add_static("/static/", STATIC)
     return app
 
 
@@ -684,32 +783,35 @@ async def reminders_loop():
         await asyncio.sleep(300)
 
 
+def in_window(now: datetime, h: int, m: int, hours: int = 3) -> bool:
+    start = now.replace(hour=h, minute=m, second=0, microsecond=0)
+    return start <= now < start + timedelta(hours=hours)
+
+
 async def check_reminders():
+    now = datetime.now(TZ)
+    today = now.strftime("%Y-%m-%d")
+
     # 1) открытая запись висит долго — спросить, отпустило ли
     for r in db.open_to_nudge(now_ms() - NUDGE_AFTER_MIN * 60_000):
         uid = r["uid"]
-        if not r["reminders"]:
-            db.mark_nudged(uid, r["id"])
-            continue
-        sit = short(r["data"].get("sit") or "без названия")
-        try:
-            await bot.send_message(uid, f"Запись «{sit}» всё ещё «в процессе». Отпустило? Можно подвести итог.",
-                                   reply_markup=open_kb("Подвести итог"))
-        except Exception:
-            log.warning("nudge failed")
+        p = db.get_prefs(uid)
+        if p["nudge"] and allowed(uid):
+            try:
+                await bot.send_message(uid, t(p["lang"], "nudge", sit=sit_of(r["data"], p["lang"])),
+                                       reply_markup=open_kb(p["lang"], "open_finish"))
+            except Exception:
+                log.warning("nudge failed")
         db.mark_nudged(uid, r["id"])
 
-    now = datetime.now(TZ)
-
     # раз в день: удалить записи старше срока, который выбрал пользователь
-    if db.get_meta("purge_day") != now.strftime("%Y-%m-%d"):
-        db.set_meta("purge_day", now.strftime("%Y-%m-%d"))
+    if db.get_meta("purge_day") != today:
+        db.set_meta("purge_day", today)
         n = db.purge_old()
         if n:
             log.info("purged %d old entries", n)
 
     # 2) статистика админам раз в день
-    today = now.strftime("%Y-%m-%d")
     if ADMINS and now.hour >= STATS_HOUR and db.get_meta("stats_sent") != today:
         db.set_meta("stats_sent", today)
         text = stats_text(now)
@@ -719,22 +821,28 @@ async def check_reminders():
             except Exception:
                 log.warning("stats to admin failed (он нажал /start в боте?)")
 
-    # 3) вечером: если за день не было ни одной записи
-    if now.hour != REMIND_HOUR:
-        return
+    # 3) утренняя отметка и вечернее напоминание — в выбранное пользователем время
     day_start = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
     for u in db.all_users():
-        uid = u["uid"]
-        if not u["reminders"] or u["last_remind"] == today or not allowed(uid):
+        uid, p = u["uid"], u["prefs"]
+        if not allowed(uid):
             continue
-        db.set_last_remind(uid, today)
-        if db.count_since(uid, day_start):
-            continue
-        try:
-            await bot.send_message(uid, "Как прошёл день? Если была тревога — запиши пару слов, пока помнишь.",
-                                   reply_markup=open_kb())
-        except Exception:
-            log.warning("reminder failed")
+        lang = p.get("lang", "ru")
+        mo, ev = p["morning"], p["evening"]
+        if mo["on"] and u["morning_sent"] != today and in_window(now, mo["h"], mo["m"]):
+            db.set_morning_sent(uid, today)
+            if not db.get_checkins(uid).get(today, {}).get("mood"):
+                try:
+                    await bot.send_message(uid, t(lang, "morning"), reply_markup=sleep_kb(lang, today))
+                except Exception:
+                    log.warning("morning failed")
+        if ev["on"] and u["last_remind"] != today and in_window(now, ev["h"], ev["m"]):
+            db.set_last_remind(uid, today)
+            if not db.count_since(uid, day_start):
+                try:
+                    await bot.send_message(uid, t(lang, "evening"), reply_markup=open_kb(lang))
+                except Exception:
+                    log.warning("reminder failed")
 
 
 # ---------------------------------------------------------------- запуск
@@ -747,7 +855,7 @@ async def main():
         log.warning("get_me failed")
     if WEBAPP_URL:
         try:
-            await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Дневник", web_app=WebAppInfo(url=WEBAPP_URL)))
+            await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text=t("ru", "menu"), web_app=WebAppInfo(url=WEBAPP_URL)))
         except Exception:
             log.warning("could not set menu button")
     runner = web.AppRunner(make_app())

@@ -60,6 +60,12 @@ CREATE TABLE IF NOT EXISTS shares (
     views    INTEGER NOT NULL DEFAULT 0,
     last_view INTEGER
 );
+CREATE TABLE IF NOT EXISTS checkins (
+    h    TEXT NOT NULL,
+    day  TEXT NOT NULL,
+    data TEXT NOT NULL,                    -- зашифровано: сон, настроение
+    PRIMARY KEY (h, day)
+);
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -84,7 +90,8 @@ class DB:
         self.conn.executescript(SCHEMA)
         for col in ("pin TEXT", "pin_fails INTEGER NOT NULL DEFAULT 0", "pin_until INTEGER NOT NULL DEFAULT 0",
                     "rec TEXT", "rec_enc TEXT", "retain INTEGER NOT NULL DEFAULT 0",
-                    "trust_chat TEXT", "trust_name TEXT", "invite TEXT", "invite_exp INTEGER"):
+                    "trust_chat TEXT", "trust_name TEXT", "invite TEXT", "invite_exp INTEGER",
+                    "prefs TEXT", "morning_sent TEXT"):
             try:
                 self.conn.execute(f"ALTER TABLE users ADD COLUMN {col}")
             except sqlite3.OperationalError:
@@ -136,11 +143,11 @@ class DB:
         return self.conn.execute("SELECT * FROM users WHERE h=?", (self.h(uid),)).fetchone()
 
     def all_users(self) -> list[dict]:
-        """Для рассылки напоминаний: расшифровывает chat id."""
+        """Для рассылки напоминаний: расшифровывает chat id и настройки."""
         out = []
         for r in self.conn.execute("SELECT * FROM users").fetchall():
             try:
-                out.append({**dict(r), "uid": self._dec(r["chat"], "chat:" + r["h"])})
+                out.append({**dict(r), "uid": self._dec(r["chat"], "chat:" + r["h"]), "prefs": self._prefs_of(r)})
             except Exception:
                 continue
         return out
@@ -399,6 +406,8 @@ class DB:
         for r in self.conn.execute("SELECT h, retain FROM users WHERE retain>0").fetchall():
             n += self.conn.execute("DELETE FROM entries WHERE h=? AND open=0 AND ts<?",
                                    (r["h"], now_ms - r["retain"] * 86400_000)).rowcount
+            day_cut = time.strftime("%Y-%m-%d", time.gmtime(time.time() - r["retain"] * 86400))
+            self.conn.execute("DELETE FROM checkins WHERE h=? AND day<?", (r["h"], day_cut))
         cutoff = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 60 * 86400))
         self.conn.execute("DELETE FROM activity WHERE day<?", (cutoff,))
         self.conn.commit()
@@ -407,6 +416,69 @@ class DB:
     def delete_user(self, uid: int) -> None:
         """Полное удаление: записи, ссылки, активность, настройки."""
         h = self.h(uid)
-        for t in ("entries", "shares", "activity", "users"):
+        for t in ("entries", "shares", "activity", "checkins", "users"):
             self.conn.execute(f"DELETE FROM {t} WHERE h=?", (h,))
         self.conn.commit()
+
+    # --- настройки пользователя (зашифрованы)
+    DEFAULT_PREFS = {
+        "lang": "ru", "theme": "auto", "accent": "green", "onboarded": False,
+        "morning": {"on": False, "h": 9, "m": 0},
+        "evening": {"on": True, "h": 21, "m": 0},
+        "nudge": True,
+        "cheer": {"on": False, "themes": ["cats", "dogs", "nature"], "tone": "soft", "mat": False},
+        "helps": [],
+    }
+
+    def _prefs_of(self, row) -> dict:
+        p = json.loads(json.dumps(self.DEFAULT_PREFS))
+        if row["prefs"]:
+            try:
+                saved = self._dec(row["prefs"], "prefs:" + row["h"])
+                for k, v in saved.items():
+                    if isinstance(v, dict) and isinstance(p.get(k), dict):
+                        p[k].update(v)
+                    else:
+                        p[k] = v
+            except Exception:
+                pass
+        return p
+
+    def get_prefs(self, uid: int) -> dict:
+        r = self.get_user(uid)
+        return self._prefs_of(r) if r else json.loads(json.dumps(self.DEFAULT_PREFS))
+
+    def set_prefs(self, uid: int, prefs: dict) -> None:
+        self.ensure_user(uid)
+        h = self.h(uid)
+        self.conn.execute("UPDATE users SET prefs=? WHERE h=?", (self._enc(prefs, "prefs:" + h), h))
+        self.conn.commit()
+
+    def has_prefs(self, uid: int) -> bool:
+        r = self.conn.execute("SELECT prefs FROM users WHERE h=?", (self.h(uid),)).fetchone()
+        return bool(r and r["prefs"])
+
+    def set_morning_sent(self, uid: int, day: str) -> None:
+        self.conn.execute("UPDATE users SET morning_sent=? WHERE h=?", (day, self.h(uid)))
+        self.conn.commit()
+
+    # --- утренние отметки (сон, настроение)
+    def get_checkins(self, uid: int) -> dict:
+        h = self.h(uid)
+        out = {}
+        for r in self.conn.execute("SELECT day, data FROM checkins WHERE h=?", (h,)).fetchall():
+            try:
+                out[r["day"]] = self._dec(r["data"], f"ci:{h}:{r['day']}")
+            except Exception:
+                continue
+        return out
+
+    def set_checkin(self, uid: int, day: str, patch: dict) -> dict:
+        self.ensure_user(uid)
+        h = self.h(uid)
+        cur = self.get_checkins(uid).get(day, {})
+        cur.update({k: v for k, v in patch.items() if k in ("sleep", "mood")})
+        self.conn.execute("INSERT OR REPLACE INTO checkins(h, day, data) VALUES(?,?,?)",
+                          (h, day, self._enc(cur, f"ci:{h}:{day}")))
+        self.conn.commit()
+        return cur
