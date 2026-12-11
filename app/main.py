@@ -48,6 +48,23 @@ bot = Bot(BOT_TOKEN)
 dp = Dispatcher()
 
 
+BOT_USERNAME = ""
+
+TRUST_RULES = (
+    "Как поступать, если тебя попросят код:\n"
+    "1. Никогда не отправляй код в ответ на сообщение в чате — даже если пишут с аккаунта этого человека. "
+    "Телефон могли украсть.\n"
+    "2. Сначала убедись, что это действительно он: позвони голосом или встреться лично. "
+    "Можно договориться о контрольном вопросе, ответ на который знаете только вы двое.\n"
+    "3. Только после этого продиктуй код (лучше голосом).\n"
+    "4. Храни это сообщение. Если код поменяется, бот пришлёт новый, старый перестанет работать."
+)
+
+
+def help_url() -> str:
+    return f"{WEBAPP_URL}/help" if WEBAPP_URL else ""
+
+
 def allowed(uid: int) -> bool:
     return not ALLOWED or uid in ALLOWED
 
@@ -78,6 +95,61 @@ def short(s: str, n: int = 40) -> str:
 
 # ---------------------------------------------------------------- бот
 
+@dp.message(CommandStart(deep_link=True, magic=F.args.startswith("trust_")))
+async def cmd_start_trust(m: Message):
+    token = m.text.split(maxsplit=1)[1][len("trust_"):][:64]
+    inv = db.find_invite(token)
+    if not inv:
+        return await m.answer("Приглашение недействительно или устарело. Попроси прислать новое.")
+    if inv["uid"] == m.from_user.id:
+        return await m.answer("Это приглашение нужно отправить другому человеку, а не себе 🙂")
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="Согласиться", callback_data="trust_ok:" + token),
+        InlineKeyboardButton(text="Отказаться", callback_data="trust_no:" + token)]])
+    await m.answer(
+        "Тебя просят стать доверенным человеком для личного дневника.\n\n"
+        "Что это значит: ты будешь хранить код восстановления. Если владелец забудет PIN-код, "
+        "он попросит у тебя этот код. Сами записи тебе не приходят и недоступны.\n\n" + TRUST_RULES,
+        reply_markup=kb)
+
+
+@dp.callback_query(F.data.startswith("trust_"))
+async def cb_trust(c: CallbackQuery):
+    action, token = c.data.split(":", 1)
+    inv = db.find_invite(token)
+    if not inv:
+        await c.message.edit_text("Приглашение недействительно или устарело.")
+        return await c.answer()
+    if action == "trust_no":
+        await c.message.edit_text("Ты отказался(ась). Ничего не сохранено.")
+        try:
+            await bot.send_message(inv["uid"], "Человек отказался быть доверенным. Можно пригласить кого-то другого.")
+        except Exception:
+            pass
+        return await c.answer()
+    name = (c.from_user.first_name or "Без имени")[:64]
+    db.set_trusted(inv["uid"], c.from_user.id, name)
+    code = db.recovery_code(inv["uid"])
+    await c.message.edit_text("Готово, ты доверенный человек. Код восстановления — в следующем сообщении.")
+    if code:
+        await bot.send_message(c.from_user.id, f"🔐 Код восстановления: <code>{code}</code>\n\n" + TRUST_RULES,
+                               parse_mode="HTML")
+    try:
+        await bot.send_message(inv["uid"], f"✅ {name} теперь твой доверенный человек и хранит копию кода восстановления.")
+    except Exception:
+        pass
+    await c.answer()
+
+
+async def notify_trusted(uid: int, text: str) -> None:
+    t = db.get_trusted(uid)
+    if t:
+        try:
+            await bot.send_message(t["chat"], text, parse_mode="HTML")
+        except Exception:
+            log.warning("trusted notify failed")
+
+
 @dp.message(CommandStart())
 async def cmd_start(m: Message):
     if not allowed(m.from_user.id):
@@ -91,25 +163,28 @@ async def cmd_start(m: Message):
         "(или создаст новую).\n"
         "• Текст, отправленный сюда, тоже станет быстрой записью.\n"
         "• /reminders — включить или выключить напоминания.\n"
-        "• /resetpin — сбросить PIN-код, если забыл.",
+        "• /help — как всё устроено и политика конфиденциальности.",
         reply_markup=open_kb(),
     )
 
 
 @dp.message(Command("resetpin"))
 async def cmd_resetpin(m: Message):
-    if not allowed(m.from_user.id) or not db.has_pin(m.from_user.id):
-        return await m.answer("PIN-код не установлен.")
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Да, сбросить PIN", callback_data="resetpin")]])
-    await m.answer("Сбросить PIN-код? Записи останутся на месте, просто дневник откроется без PIN.", reply_markup=kb)
+    await m.answer(
+        "Сбросить PIN можно только кодом восстановления — так никто, у кого в руках твой телефон, "
+        "не откроет и не удалит записи.\n\n"
+        "Открой дневник → на экране PIN нажми «Забыл PIN» → введи код.\n"
+        "Нет кода? Попроси его у доверенного человека — голосом или лично.\n"
+        "Нет ни кода, ни доверенного — записи остаются закрытыми, но никуда не деваются.",
+        reply_markup=open_kb())
 
 
-@dp.callback_query(F.data == "resetpin")
-async def cb_resetpin(c: CallbackQuery):
-    db.set_pin(c.from_user.id, None)
-    drop_sessions(db.h(c.from_user.id))
-    await c.message.edit_text("PIN-код сброшен. Поставить новый можно в настройках дневника.")
-    await c.answer()
+@dp.message(Command("help", "privacy"))
+async def cmd_help(m: Message):
+    url = help_url()
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Как всё устроено", url=url)]]) if url else None
+    await m.answer("Как работает дневник, PIN, код восстановления, доверенный человек, доступ для психолога "
+                   "и что происходит с данными — всё на одной странице.", reply_markup=kb)
 
 
 @dp.message(Command("stats"))
@@ -196,7 +271,7 @@ async def on_text(m: Message):
 # Разблокировка PIN-кодом: токен сессии живёт в памяти 15 минут с последнего действия.
 SESSIONS: dict[str, tuple[str, float]] = {}
 SESSION_IDLE = 15 * 60
-PIN_FREE = {"/api/state", "/api/pin/unlock"}
+PIN_FREE = {"/api/state", "/api/pin/unlock", "/api/pin/recover"}
 
 
 def session_ok(request) -> bool:
@@ -266,7 +341,9 @@ async def api_state(request):
         return web.json_response({"locked": True})
     u = db.get_user(uid)
     return web.json_response({"entries": db.list_entries(uid), "quick": db.get_quick(uid),
-                              "reminders": bool(u["reminders"]), "pin": bool(u["pin"]),
+                              "reminders": bool(u["reminders"]), "pin": bool(u["pin"]), "retain": u["retain"],
+                              "trusted": (db.get_trusted(uid) or {}).get("name"),
+                              "invite": bool(u["invite"] and (u["invite_exp"] or 0) > time.time()),
                               "shares": [share_view(x) for x in db.list_shares(uid)]})
 
 
@@ -281,19 +358,71 @@ async def api_pin_unlock(request):
 
 
 async def api_pin_set(request):
+    uid = request["uid"]
     pin = str((await read_json(request)).get("pin", ""))
     if not (pin.isdigit() and 4 <= len(pin) <= 8):
         raise web.HTTPBadRequest(text="PIN: 4–8 цифр")
-    db.set_pin(request["uid"], pin)
-    drop_sessions(db.h(request["uid"]))
+    code = db.set_pin(uid, pin)
+    drop_sessions(db.h(uid))
     tok = secrets.token_urlsafe(24)
-    SESSIONS[tok] = (db.h(request["uid"]), time.time() + SESSION_IDLE)
-    return web.json_response({"ok": True, "token": tok})
+    SESSIONS[tok] = (db.h(uid), time.time() + SESSION_IDLE)
+    await notify_trusted(uid, f"🔐 Код восстановления обновился. Новый код: <code>{code}</code>\n"
+                              "Старый больше не работает.\n\n" + TRUST_RULES)
+    return web.json_response({"ok": True, "token": tok, "code": code})
 
 
 async def api_pin_delete(request):
-    db.set_pin(request["uid"], None)
-    drop_sessions(db.h(request["uid"]))
+    uid = request["uid"]
+    db.set_pin(uid, None)
+    drop_sessions(db.h(uid))
+    await notify_trusted(uid, "PIN-код в дневнике выключен — код восстановления больше не нужен, его можно удалить. "
+                              "Ты больше не доверенный человек.")
+    db.clear_trusted(uid)
+    return web.json_response({"ok": True})
+
+
+async def api_pin_recover(request):
+    uid = request["uid"]
+    code = str((await read_json(request)).get("code", ""))[:40]
+    ok, wait = db.check_recovery(uid, code)
+    if not ok:
+        return web.json_response({"error": "wrong", "wait": wait}, status=403)
+    db.set_pin(uid, None)
+    drop_sessions(db.h(uid))
+    await notify_trusted(uid, "ℹ️ PIN-код в дневнике сбросили кодом восстановления. Если тебе позвонят и попросят код — "
+                              "старый уже не работает, новый придёт, когда PIN поставят снова.")
+    db.clear_trusted(uid)
+    try:
+        await bot.send_message(uid, "🔓 PIN-код сброшен кодом восстановления. Если это был не ты — "
+                                    "срочно поставь новый PIN в настройках дневника.")
+    except Exception:
+        pass
+    return web.json_response({"ok": True})
+
+
+async def api_delete_me(request):
+    uid = request["uid"]
+    await notify_trusted(uid, "Владелец удалил свой дневник. Сохранённый код восстановления больше не нужен.")
+    db.delete_user(uid)
+    drop_sessions(db.h(uid))
+    return web.json_response({"ok": True})
+
+
+async def api_trust_invite(request):
+    uid = request["uid"]
+    if not db.has_pin(uid):
+        raise web.HTTPBadRequest(text="Сначала включи PIN")
+    if not BOT_USERNAME:
+        raise web.HTTPServiceUnavailable(text="bot username unknown")
+    tok = secrets.token_urlsafe(18)
+    db.create_invite(uid, tok)
+    return web.json_response({"ok": True, "link": f"https://t.me/{BOT_USERNAME}?start=trust_{tok}"})
+
+
+async def api_trust_delete(request):
+    uid = request["uid"]
+    await notify_trusted(uid, "Тебя убрали из доверенных людей для дневника. Сохранённый код можно удалить.")
+    db.clear_trusted(uid)
     return web.json_response({"ok": True})
 
 
@@ -351,6 +480,11 @@ async def api_settings(request):
     body = await read_json(request)
     if "reminders" in body:
         db.set_reminders(request["uid"], bool(body["reminders"]))
+    if "retain" in body:
+        days = int(body["retain"])
+        if days not in (0, 30, 90, 365):
+            raise web.HTTPBadRequest(text="bad retain")
+        db.set_retain(request["uid"], days)
     return web.json_response({"ok": True})
 
 
@@ -502,6 +636,12 @@ async def index(request):
     return resp
 
 
+async def help_page(request):
+    resp = web.FileResponse(STATIC / "help.html")
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 async def health(request):
     return web.Response(text="ok")
 
@@ -525,6 +665,11 @@ def make_app() -> web.Application:
     app.router.add_delete("/api/shares/{id}", api_share_delete)
     app.router.add_post("/api/shares/{id}/send", api_share_send)
     app.router.add_get("/s/{token}", share_page)
+    app.router.add_post("/api/pin/recover", api_pin_recover)
+    app.router.add_post("/api/trust/invite", api_trust_invite)
+    app.router.add_delete("/api/trust", api_trust_delete)
+    app.router.add_get("/help", help_page)
+    app.router.add_delete("/api/me", api_delete_me)
     return app
 
 
@@ -555,6 +700,13 @@ async def check_reminders():
         db.mark_nudged(uid, r["id"])
 
     now = datetime.now(TZ)
+
+    # раз в день: удалить записи старше срока, который выбрал пользователь
+    if db.get_meta("purge_day") != now.strftime("%Y-%m-%d"):
+        db.set_meta("purge_day", now.strftime("%Y-%m-%d"))
+        n = db.purge_old()
+        if n:
+            log.info("purged %d old entries", n)
 
     # 2) статистика админам раз в день
     today = now.strftime("%Y-%m-%d")
@@ -588,6 +740,11 @@ async def check_reminders():
 # ---------------------------------------------------------------- запуск
 
 async def main():
+    global BOT_USERNAME
+    try:
+        BOT_USERNAME = (await bot.get_me()).username or ""
+    except Exception:
+        log.warning("get_me failed")
     if WEBAPP_URL:
         try:
             await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Дневник", web_app=WebAppInfo(url=WEBAPP_URL)))

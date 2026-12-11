@@ -82,7 +82,9 @@ class DB:
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA secure_delete=ON")  # удалённое затирается в файле, а не просто помечается
         self.conn.executescript(SCHEMA)
-        for col in ("pin TEXT", "pin_fails INTEGER NOT NULL DEFAULT 0", "pin_until INTEGER NOT NULL DEFAULT 0"):
+        for col in ("pin TEXT", "pin_fails INTEGER NOT NULL DEFAULT 0", "pin_until INTEGER NOT NULL DEFAULT 0",
+                    "rec TEXT", "rec_enc TEXT", "retain INTEGER NOT NULL DEFAULT 0",
+                    "trust_chat TEXT", "trust_name TEXT", "invite TEXT", "invite_exp INTEGER"):
             try:
                 self.conn.execute(f"ALTER TABLE users ADD COLUMN {col}")
             except sqlite3.OperationalError:
@@ -258,28 +260,48 @@ class DB:
         r = self.conn.execute("SELECT pin FROM users WHERE h=?", (self.h(uid),)).fetchone()
         return bool(r and r["pin"])
 
-    def set_pin(self, uid: int, pin: str | None) -> None:
+    @staticmethod
+    def _kdf(secret: str, salt: bytes) -> str:
+        return hashlib.scrypt(secret.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32).hex()
+
+    @staticmethod
+    def norm_code(code: str) -> str:
+        return "".join(ch for ch in code.upper() if ch.isalnum())
+
+    def set_pin(self, uid: int, pin: str | None) -> str | None:
+        """Ставит/снимает PIN. При установке возвращает новый код восстановления (показать один раз)."""
         self.ensure_user(uid)
-        val = None
+        h = self.h(uid)
+        pin_val = rec_val = rec_enc = code = None
         if pin:
             salt = os.urandom(16)
-            dk = hashlib.scrypt(pin.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
-            val = salt.hex() + ":" + dk.hex()
-        self.conn.execute("UPDATE users SET pin=?, pin_fails=0, pin_until=0 WHERE h=?", (val, self.h(uid)))
+            pin_val = salt.hex() + ":" + self._kdf(pin, salt)
+            alphabet = "ABCDEFGHJKMNPQRSTVWXYZ23456789"  # без похожих O/0, I/1, L, U
+            raw = "".join(alphabet[b % len(alphabet)] for b in os.urandom(12))
+            code = "-".join(raw[i:i + 4] for i in range(0, 12, 4))
+            salt2 = os.urandom(16)
+            rec_val = salt2.hex() + ":" + self._kdf(raw, salt2)
+            rec_enc = self._enc(code, "rec:" + h)  # чтобы отправить копию доверенному человеку
+        self.conn.execute("UPDATE users SET pin=?, rec=?, rec_enc=?, pin_fails=0, pin_until=0 WHERE h=?",
+                          (pin_val, rec_val, rec_enc, h))
         self.conn.commit()
+        return code
 
-    def check_pin(self, uid: int, pin: str) -> tuple[bool, int]:
-        """(верно?, сколько секунд ждать). После 5 ошибок — пауза, каждая следующая ошибка её удваивает."""
+    def recovery_code(self, uid: int) -> str | None:
         h = self.h(uid)
-        r = self.conn.execute("SELECT pin, pin_fails, pin_until FROM users WHERE h=?", (h,)).fetchone()
-        if not r or not r["pin"]:
-            return True, 0
+        r = self.conn.execute("SELECT rec_enc FROM users WHERE h=?", (h,)).fetchone()
+        return self._dec(r["rec_enc"], "rec:" + h) if r and r["rec_enc"] else None
+
+    def _attempt(self, uid: int, field: str, secret: str) -> tuple[bool, int]:
+        h = self.h(uid)
+        r = self.conn.execute(f"SELECT {field} AS v, pin_fails, pin_until FROM users WHERE h=?", (h,)).fetchone()
+        if not r or not r["v"]:
+            return False, 0
         now = int(time.time())
         if r["pin_until"] > now:
             return False, r["pin_until"] - now
-        salt, dk = r["pin"].split(":")
-        calc = hashlib.scrypt(pin.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1, dklen=32).hex()
-        if hmac.compare_digest(calc, dk):
+        salt, dk = r["v"].split(":")
+        if hmac.compare_digest(self._kdf(secret, bytes.fromhex(salt)), dk):
             self.conn.execute("UPDATE users SET pin_fails=0, pin_until=0 WHERE h=?", (h,))
             self.conn.commit()
             return True, 0
@@ -288,6 +310,15 @@ class DB:
         self.conn.execute("UPDATE users SET pin_fails=?, pin_until=? WHERE h=?", (fails, now + wait if wait else 0, h))
         self.conn.commit()
         return False, wait
+
+    def check_recovery(self, uid: int, code: str) -> tuple[bool, int]:
+        return self._attempt(uid, "rec", self.norm_code(code))
+
+    def check_pin(self, uid: int, pin: str) -> tuple[bool, int]:
+        """(верно?, сколько секунд ждать). После 5 ошибок — пауза, каждая следующая ошибка её удваивает."""
+        if not self.has_pin(uid):
+            return True, 0
+        return self._attempt(uid, "pin", pin)
 
     # --- ссылки для психолога
     def add_share(self, uid: int, token: str, days: int, expires: int | None) -> None:
@@ -322,3 +353,60 @@ class DB:
         self.conn.commit()
         return {"h": r["h"], "uid": self._dec(r["chat"], "chat:" + r["h"]), "days": r["days"],
                 "first_view": r["views"] == 0, "expires": r["expires"]}
+
+    # --- доверенный человек (хранит копию кода восстановления, не записи)
+    def create_invite(self, uid: int, token: str) -> None:
+        self.ensure_user(uid)
+        self.conn.execute("UPDATE users SET invite=?, invite_exp=? WHERE h=?",
+                          (hashlib.sha256(token.encode()).hexdigest(), int(time.time()) + 7 * 86400, self.h(uid)))
+        self.conn.commit()
+
+    def find_invite(self, token: str) -> dict | None:
+        r = self.conn.execute("SELECT h, chat, invite_exp FROM users WHERE invite=?",
+                              (hashlib.sha256(token.encode()).hexdigest(),)).fetchone()
+        if not r or (r["invite_exp"] or 0) < time.time():
+            return None
+        return {"h": r["h"], "uid": self._dec(r["chat"], "chat:" + r["h"])}
+
+    def set_trusted(self, owner_uid: int, chat: int, name: str) -> None:
+        h = self.h(owner_uid)
+        self.conn.execute("UPDATE users SET trust_chat=?, trust_name=?, invite=NULL, invite_exp=NULL WHERE h=?",
+                          (self._enc(int(chat), "tchat:" + h), self._enc(name, "tname:" + h), h))
+        self.conn.commit()
+
+    def get_trusted(self, uid: int) -> dict | None:
+        h = self.h(uid)
+        r = self.conn.execute("SELECT trust_chat, trust_name FROM users WHERE h=?", (h,)).fetchone()
+        if not r or not r["trust_chat"]:
+            return None
+        return {"chat": self._dec(r["trust_chat"], "tchat:" + h), "name": self._dec(r["trust_name"], "tname:" + h)}
+
+    def clear_trusted(self, uid: int) -> None:
+        self.conn.execute("UPDATE users SET trust_chat=NULL, trust_name=NULL, invite=NULL, invite_exp=NULL WHERE h=?",
+                          (self.h(uid),))
+        self.conn.commit()
+
+    # --- срок хранения записей
+    def set_retain(self, uid: int, days: int) -> None:
+        self.ensure_user(uid)
+        self.conn.execute("UPDATE users SET retain=? WHERE h=?", (int(days), self.h(uid)))
+        self.conn.commit()
+
+    def purge_old(self) -> int:
+        """Удаляет записи старше выбранного пользователем срока и старую статистику активности."""
+        n = 0
+        now_ms = int(time.time() * 1000)
+        for r in self.conn.execute("SELECT h, retain FROM users WHERE retain>0").fetchall():
+            n += self.conn.execute("DELETE FROM entries WHERE h=? AND open=0 AND ts<?",
+                                   (r["h"], now_ms - r["retain"] * 86400_000)).rowcount
+        cutoff = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 60 * 86400))
+        self.conn.execute("DELETE FROM activity WHERE day<?", (cutoff,))
+        self.conn.commit()
+        return n
+
+    def delete_user(self, uid: int) -> None:
+        """Полное удаление: записи, ссылки, активность, настройки."""
+        h = self.h(uid)
+        for t in ("entries", "shares", "activity", "users"):
+            self.conn.execute(f"DELETE FROM {t} WHERE h=?", (h,))
+        self.conn.commit()

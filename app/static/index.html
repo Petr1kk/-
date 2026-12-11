@@ -6,18 +6,16 @@
 <title>Дневник тревоги</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>try{const t=window.Telegram&&Telegram.WebApp;if(t&&t.colorScheme)document.documentElement.dataset.theme=t.colorScheme}catch(e){}</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: calm, private, quick — a pocket notebook, not a clinic form
    IDEA: the therapist's printed diary page turned into a one-thumb notebook
    PICTURE: the entry form itself, with a big 0–10 scale as its centrepiece
-   COLOUR+TYPE: forest green from the original sheet, white paper, warm amber accent; Montserrat like the sheet
+   COLOUR+TYPE: forest green from the original sheet, white paper, warm amber accent; system fonts (no third-party requests)
    LAYOUT: one calm column, form first, then report buttons, level strip and history */
 :root{color-scheme:light dark;--bg:light-dark(#f4f7f3,#0c1510);--card:light-dark(#fff,#13201a);--ink:light-dark(#14201a,#e6efe8);--mut:light-dark(#5d6d63,#98aa9e);--g:light-dark(#0f4c25,#7fd09a);--gi:light-dark(#fff,#0c1510);--gs:light-dark(#e3efe6,#1b3024);--line:light-dark(#cfdcd2,#33503f);--acc:#e59a2b}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Montserrat,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
 button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .wrap{max-width:720px;margin:0 auto;padding:0 max(4vw,14px) 60px}
@@ -153,6 +151,9 @@ h2{font-size:20px;margin:34px 0 12px;font-weight:800}
   <h2>Настройки</h2>
   <div class="rep"><div class="row" style="justify-content:space-between"><span><b>Напоминания</b><br><span class="note">вечером, если за день не было записей, и если запись долго «в процессе»</span></span><button class="ghost" id="remB" type="button" aria-pressed="true">Вкл</button></div>
   <div class="row" style="justify-content:space-between;margin-top:14px"><span><b>PIN-код</b><br><span class="note" id="pinTxt">не установлен</span></span><span class="row" style="gap:8px" id="pinBtns"></span></div>
+  <div id="trustRow" hidden style="margin-top:14px"><b>Доверенный человек</b><br><span class="note" id="trustTxt"></span><div class="row" style="gap:8px;margin-top:8px" id="trustBtns"></div></div>
+  <div style="margin-top:16px"><b>Хранить записи</b><br><span class="note">Более старые удаляются автоматически раз в день</span>
+    <div class="seg" id="retSeg" style="margin-top:8px"><button type="button" data-v="0" aria-pressed="true">Всегда</button><button type="button" data-v="365" aria-pressed="false">Год</button><button type="button" data-v="90" aria-pressed="false">90 дней</button><button type="button" data-v="30" aria-pressed="false">30 дней</button></div></div>
   <div style="margin-top:14px"><label class="ghost" for="impF" style="display:inline-flex;align-items:center">Импорт из старой версии (.json)</label><input type="file" id="impF" accept=".json,application/json" hidden></div></div>
   <h2>Доступ для психолога</h2>
   <div class="rep" id="shareBox">
@@ -164,6 +165,8 @@ h2{font-size:20px;margin:34px 0 12px;font-weight:800}
     <button class="ghost prim" id="shNew" type="button" style="width:100%">Создать ссылку</button>
     <div id="shList" style="margin-top:12px;display:grid;gap:10px"></div>
   </div>
+  <div class="rep" style="margin-top:16px"><b>Удалить все мои данные</b><br><span class="note">Записи, быстрые ответы, ссылки, PIN и доверенный человек. Восстановить будет нельзя.</span><br><button class="ghost" type="button" id="wipeB" style="margin-top:10px;color:#b3261e;border-color:#b3261e">Удалить всё</button></div>
+  <p style="text-align:center;margin:22px 0 4px"><a href="/help" id="helpL" class="link" style="font-size:15px">Как всё устроено и политика конфиденциальности</a></p>
   <p class="note" id="priv">Записи видишь только ты. Хранятся на твоём сервере.</p>
 </div>
 <div id="fin" role="dialog" aria-modal="true" aria-labelledby="finH"><div class="fin-in">
@@ -179,7 +182,8 @@ h2{font-size:20px;margin:34px 0 12px;font-weight:800}
   <div class="dots" id="dots"><i></i><i></i><i></i><i></i></div>
   <p class="note" id="lockMsg" role="status">&nbsp;</p>
   <div class="pad" id="pad"></div>
-  <p class="note" id="lockHint">Забыл PIN? Отправь боту /resetpin</p>
+  <button class="link" type="button" id="forgotB">Забыл PIN</button>
+  <div id="recBox" hidden style="margin-top:10px"><input id="recIn" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Код восстановления" style="width:100%;border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:12px;font-size:18px;text-align:center;letter-spacing:.08em"><button class="save" type="button" id="recB" style="width:100%;margin-top:10px">Сбросить PIN кодом</button><p class="note" id="lockHint">Нет кода? Попроси его у доверенного человека — голосом или лично.</p></div>
   <button class="link" type="button" id="lockCancel" hidden>Отмена</button>
 </div></div>
 <style>
@@ -194,6 +198,16 @@ h2{font-size:20px;margin:34px 0 12px;font-weight:800}
 .shi{border:1px solid var(--line);border-radius:14px;padding:12px}
 .shi b{display:block}.shi .row{margin-top:10px;gap:8px}.shi .row button{flex:1 1 90px;min-height:40px;font-size:13px}
 </style>
+<div id="codeM" role="dialog" aria-modal="true" aria-labelledby="codeH"><div class="fin-in" style="border-radius:22px">
+  <h2 id="codeH">Сохрани код восстановления</h2>
+  <p>Если забудешь PIN, сбросить его можно только этим кодом. Он показывается <b>один раз</b>.</p>
+  <div id="codeV" style="font:800 26px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.06em;text-align:center;background:var(--card);border:2px dashed var(--g);border-radius:14px;padding:16px;margin:12px 0;user-select:all"></div>
+  <button class="ghost" type="button" id="codeCopy" style="width:100%">Скопировать</button>
+  <p class="note" style="margin-top:12px">Где хранить: менеджер паролей, бумажка дома, заметка на другом устройстве. <b>Не</b> в этом телефоне и не в этом чате.</p>
+  <p class="note">Можно добавить доверенного человека — у него будет копия кода (не записей). Это в настройках.</p>
+  <button class="save" type="button" id="codeOk" style="width:100%;margin-top:6px">Я сохранил код</button>
+</div></div>
+<style>#codeM{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:25;display:none;align-items:center;justify-content:center;padding:14px}#codeM.on{display:flex}</style>
 <div id="confirm" role="dialog" aria-modal="true"><p style="margin:0 0 12px;font-weight:600">Удалить эту запись?</p><div class="row"><button class="ghost" id="cYes" type="button" style="background:#b3261e;color:#fff;border-color:#b3261e">Удалить</button><button class="ghost" id="cNo" type="button">Отмена</button></div></div>
 
 <script>
@@ -362,10 +376,10 @@ function asCsv(){const q=s=>'"'+String(s??"").replace(/"/g,'""')+'"';const h=["�
 // report: image
 function wrap(ctx,text,w){const out=[];for(const para of String(text).split("\n")){let line="";for(const word of para.split(" ")){const t=line?line+" "+word:word;if(ctx.measureText(t).width>w&&line){out.push(line);line=word}else line=t}out.push(line)}return out}
 async function reportBlob(){
-  try{await document.fonts.load("700 30px Montserrat");await document.fonts.load("400 26px Montserrat")}catch(e){}
+  try{await document.fonts.ready}catch(e){}
   const v=period().slice().reverse(),W=1080,P=56,IW=W-P*2-96;
   const c=document.createElement("canvas"),x=c.getContext("2d");
-  const F=(w,s)=>`${w} ${s}px Montserrat, sans-serif`;
+  const F=(w,s)=>`${w} ${s}px system-ui, -apple-system, Roboto, sans-serif`;
   const blocks=v.map(e=>{x.font=F(400,26);const rows=[];
     [["Ситуация / Триггер",sitOf(e)],["Что я чувствую в теле",bodyOf(e)],["Какие мысли были?",thOf(e)],["Что помогло / Что я сделал?",helpOf(e)],["Комментарий",noteOf(e)],["Итог",e.summary],(e.voice||[]).length?["Голос","есть голосовая заметка (в приложении)"]:null].filter(r=>r&&r[1]).forEach(([k,val])=>rows.push({k,lines:wrap(x,val,IW-10)}));
     const h=64+rows.reduce((s,r)=>s+30+r.lines.length*36+8,0)+18;return{e,rows,h:Math.max(h,130)}});
@@ -419,7 +433,11 @@ $("pad").innerHTML=["1","2","3","4","5","6","7","8","9","","0","⌫"].map(k=>k?`
 function dots(err){$("dots").querySelectorAll("i").forEach((d,i)=>d.classList.toggle("f",i<pinBuf.length));if(err){$("dots").classList.remove("err");void $("dots").offsetWidth;$("dots").classList.add("err")}}
 function showLock(mode){lockMode=mode;pinBuf="";pinFirst="";dots();$("lock").classList.add("on");
   $("lockH").textContent=mode==="unlock"?"Введи PIN-код":"Придумай PIN-код";$("lockMsg").innerHTML="&nbsp;";
-  $("lockHint").hidden=mode!=="unlock";$("lockCancel").hidden=mode==="unlock"}
+  $("forgotB").hidden=mode!=="unlock";$("recBox").hidden=true;$("lockCancel").hidden=mode==="unlock"}
+$("forgotB").onclick=()=>{$("recBox").hidden=false;$("forgotB").hidden=true;$("recIn").focus()};
+$("recB").onclick=async()=>{const code=$("recIn").value.trim();if(code.length<12){$("lockMsg").textContent="Код — 12 символов";return}$("recB").disabled=true;
+  try{await api("POST","/api/pin/recover",{code});pinTok="";try{sessionStorage.removeItem("pinTok")}catch(e){}$("recIn").value="";hideLock();await load();flash("PIN сброшен. Поставь новый в настройках.")}
+  catch(e){$("lockMsg").textContent=e.body&&e.body.wait?`Слишком много попыток. Подожди ${Math.ceil(e.body.wait/60)} мин`:"Код не подошёл"}$("recB").disabled=false};
 function hideLock(){$("lock").classList.remove("on")}
 let padWait=0;
 function waitMsg(sec){padWait=Date.now()+sec*1000;$("pad").querySelectorAll("button").forEach(b=>b.disabled=true);
@@ -436,10 +454,38 @@ $("pad").onclick=async ev=>{const b=ev.target.closest("button");if(!b||b.disable
   }else if(lockMode==="set1"){pinFirst=pin;pinBuf="";dots();lockMode="set2";$("lockH").textContent="Повтори PIN-код"}
   else if(lockMode==="set2"){
     if(pin!==pinFirst){pinBuf="";pinFirst="";dots(true);lockMode="set1";$("lockH").textContent="Придумай PIN-код";$("lockMsg").textContent="Не совпало, попробуй ещё раз";return}
-    try{const r=await api("PUT","/api/pin",{pin});pinTok=r.token;try{sessionStorage.setItem("pinTok",pinTok)}catch(e){}pinOn=true;hideLock();renderSec();flash("PIN-код установлен ✓")}
+    try{const r=await api("PUT","/api/pin",{pin});pinTok=r.token;try{sessionStorage.setItem("pinTok",pinTok)}catch(e){}pinOn=true;hideLock();renderSec();showCode(r.code)}
     catch(e){hideLock();flash("Не получилось сохранить PIN")}}
 };
 $("lockCancel").onclick=hideLock;
+function showCode(code){$("codeV").textContent=code||"";$("codeM").classList.add("on")}
+$("codeCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("codeV").textContent);$("codeCopy").textContent="Скопировано — вставь в надёжное место"}catch(e){$("codeCopy").textContent="Не получилось — перепиши вручную"}};
+$("codeOk").onclick=()=>{$("codeM").classList.remove("on");$("codeV").textContent="";$("codeCopy").textContent="Скопировать";load().catch(()=>{});flash("PIN-код установлен ✓")};
+// доверенный человек, срок хранения, помощь
+let trusted=null,invitePending=false,retain=0;
+function renderTrust(){$("trustRow").hidden=!pinOn;if(!pinOn)return;
+  $("trustTxt").textContent=trusted?`${trusted} хранит копию кода восстановления. Записи ему недоступны.`:invitePending?"Приглашение отправлено, ждём, когда человек согласится.":"Хранит копию кода восстановления (не записи). Если забудешь PIN и потеряешь код — позвонишь ему.";
+  $("trustBtns").innerHTML=trusted?`<button class="ghost" type="button" data-t="del">Убрать</button>`:`<button class="ghost prim" type="button" data-t="inv">${invitePending?"Новое приглашение":"Пригласить"}</button>`}
+$("trustBtns").onclick=async ev=>{const b=ev.target.closest("button");if(!b)return;
+  if(b.dataset.t==="del"){try{await api("DELETE","/api/trust");trusted=null;renderTrust();flash("Доверенный человек убран, ему пришло уведомление")}catch(e){flash("Не получилось")}return}
+  try{const r=await api("POST","/api/trust/invite");invitePending=true;renderTrust();
+    const text="Прошу стать моим доверенным человеком для личного дневника: ты будешь хранить код восстановления. Открой ссылку и нажми Start:";
+    const share=`https://t.me/share/url?url=${encodeURIComponent(r.link)}&text=${encodeURIComponent(text)}`;
+    if(TG&&TG.openTelegramLink)TG.openTelegramLink(share);else{try{await navigator.clipboard.writeText(r.link)}catch(e){}flash("Ссылка-приглашение скопирована")}}
+  catch(e){flash("Не получилось создать приглашение")}};
+$("retSeg").onclick=async ev=>{const b=ev.target.closest("button");if(!b)return;const v=+b.dataset.v;if(v===retain)return;
+  if(v&&!confirm2(b,v))return;
+  try{await api("PUT","/api/settings",{retain:v});retain=v;renderRet();flash(v?`Записи старше ${v===365?"года":v+" дней"} будут удаляться`:"Записи хранятся всегда")}catch(e){flash("Не получилось сохранить")}};
+let retAsk=null;function confirm2(b,v){if(retAsk===v){retAsk=null;return true}retAsk=v;b.textContent="Точно?";setTimeout(()=>{retAsk=null;renderRet()},4000);return false}
+function renderRet(){const L={0:"Всегда",365:"Год",90:"90 дней",30:"30 дней"};$("retSeg").querySelectorAll("button").forEach(x=>{x.setAttribute("aria-pressed",+x.dataset.v===retain);x.textContent=L[x.dataset.v]})}
+let wipeStep=0;
+$("wipeB").onclick=async()=>{if(!online)return;
+  if(wipeStep===0){wipeStep=1;$("wipeB").textContent="Точно удалить всё? Нажми ещё раз";setTimeout(()=>{if(wipeStep===1){wipeStep=0;$("wipeB").textContent="Удалить всё"}},5000);return}
+  wipeStep=0;$("wipeB").disabled=true;
+  try{await api("DELETE","/api/me");try{localStorage.removeItem("ad_draft");localStorage.removeItem("ad_quick")}catch(e){}pinTok="";try{sessionStorage.removeItem("pinTok")}catch(e){}
+    quick={sit:[],body:[],th:[],help:[...HELP],note:[]};resetForm();await load();flash("Все данные удалены")}
+  catch(e){flash("Не получилось удалить")}$("wipeB").disabled=false;$("wipeB").textContent="Удалить всё"};
+$("helpL").onclick=ev=>{if(TG&&TG.openLink){ev.preventDefault();TG.openLink(location.origin+"/help")}};
 function renderSec(){
   $("pinTxt").textContent=pinOn?"включён — дневник открывается только по PIN":"не установлен";
   $("pinBtns").innerHTML=pinOn?`<button class="ghost" type="button" data-p="set">Сменить</button><button class="ghost" type="button" data-p="off">Убрать</button>`:`<button class="ghost prim" type="button" data-p="set">Поставить</button>`;
@@ -449,7 +495,7 @@ function renderSec(){
   $("shList").innerHTML=shares.map(x=>`<div class="shi" data-id="${esc(x.id)}"><b>Психолог · ${esc(per(x.days))}</b><span class="note">${esc(exp(x))} · ${esc(seen(x))}</span><div class="row"><button class="ghost" type="button" data-s="copy">Скопировать</button><button class="ghost" type="button" data-s="send">В чат</button><button class="ghost" type="button" data-s="del">Закрыть доступ</button></div></div>`).join("")}
 $("pinBtns").onclick=async ev=>{const b=ev.target.closest("button");if(!b)return;
   if(b.dataset.p==="set"){showLock("set1");return}
-  try{await api("DELETE","/api/pin");pinOn=false;pinTok="";try{sessionStorage.removeItem("pinTok")}catch(e){}renderSec();flash("PIN-код убран")}catch(e){flash("Не получилось")}};
+  try{await api("DELETE","/api/pin");pinOn=false;trusted=null;invitePending=false;renderTrust();pinTok="";try{sessionStorage.removeItem("pinTok")}catch(e){}renderSec();flash("PIN-код убран")}catch(e){flash("Не получилось")}};
 const segVal=id=>+$(id).querySelector('[aria-pressed=true]').dataset.v;
 ["shDays","shExp"].forEach(id=>$(id).onclick=ev=>{const b=ev.target.closest("button");if(!b)return;$(id).querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b))});
 $("shNew").onclick=async()=>{if(!online){flash("Открой дневник через бота");return}$("shNew").disabled=true;
@@ -465,7 +511,7 @@ $("shList").onclick=async ev=>{const b=ev.target.closest("button[data-s]");if(!b
 
 // загрузка
 let pinOn=false,shares=[];
-async function load(){const st=await api("GET","/api/state");if(st.locked){showLock("unlock");return}entries=st.entries||[];pinOn=!!st.pin;shares=st.shares||[];renderSec();
+async function load(){const st=await api("GET","/api/state");if(st.locked){showLock("unlock");return}entries=st.entries||[];pinOn=!!st.pin;shares=st.shares||[];trusted=st.trusted||null;invitePending=!!st.invite;retain=st.retain||0;renderSec();renderTrust();renderRet();
   if(st.quick){quick={sit:[],body:[],th:[],help:[...HELP],note:[],...st.quick};try{localStorage.setItem("ad_quick",JSON.stringify(quick))}catch(e){}if(!editK&&!addK)renderAllQA()}
   setRem(!!st.reminders);render();$("st").textContent=entries.length+" записей · синхронизировано"}
 (async()=>{
