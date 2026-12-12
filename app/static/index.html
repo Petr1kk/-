@@ -24,16 +24,6 @@ button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
 </head>
 <body>
 <style>
-header{background:var(--g);color:var(--gi);padding:22px max(4vw,14px) 64px}
-#openBox h3{color:var(--gi)}
-header .in{max-width:720px;margin:0 auto;display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap}
-h1{margin:0;font-size:clamp(26px,6vw,36px);line-height:1.05;font-weight:800;letter-spacing:-.01em}
-header p{margin:6px 0 0;opacity:.85;font-size:14px}
-#st{font-size:13px;opacity:.85}
-</style>
-<header><div class="in"><div><h1>Дневник тревоги</h1></div><div id="st">Загрузка…</div></div></header>
-
-<style>
 .card{margin-top:-44px}
 .f{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px;box-shadow:0 8px 24px -18px rgba(0,40,15,.5)}
 .f:first-child{border-top:4px solid var(--g)}
@@ -93,23 +83,6 @@ textarea{min-height:52px}textarea:focus,input:focus{border-color:var(--g);outlin
 #msg{font-size:14px;color:var(--g);min-height:20px;margin-top:8px;font-weight:600}
 @media(max-width:420px){.lv{height:46px;font-size:15px;border-radius:8px}.scale{gap:3px}}
 </style>
-<div class="wrap">
-<section id="openBox" hidden><h3>В процессе</h3><div id="openList"></div></section>
-<form class="card" id="form" autocomplete="off">
-  <div class="f"><div class="lab">Дата</div><div class="time"><b id="tLabel"></b><button type="button" class="link" id="tBtn">изменить</button>
-    <div id="dtBox"><input type="datetime-local" id="dt" aria-label="Дата и время"><button type="button" class="ghost" id="tNow">Сейчас</button></div></div></div>
-  <div class="f"><div class="lab"><span>Ситуация / Триггер</span><button type="button" class="link qe" data-k="sit" hidden>изменить</button></div><div class="qa" data-k="sit"></div><div class="tw"><textarea id="sit" rows="2" aria-label="Ситуация / Триггер"></textarea><button type="button" class="mic" data-for="sit" aria-label="Надиктовать"></button></div></div>
-  <div class="f"><div class="lab"><span>Что я чувствую в теле</span><button type="button" class="link qe" data-k="body" hidden>изменить</button></div><div class="qa" data-k="body"></div><div class="tw"><textarea id="bodyT" rows="2" aria-label="Что я чувствую в теле"></textarea><button type="button" class="mic" data-for="bodyT" aria-label="Надиктовать"></button></div></div>
-  <div class="f"><div class="lab"><span>Какие мысли были?</span><button type="button" class="link qe" data-k="th" hidden>изменить</button></div><div class="qa" data-k="th"></div><div class="tw"><textarea id="th" rows="2" aria-label="Какие мысли были?"></textarea><button type="button" class="mic" data-for="th" aria-label="Надиктовать"></button></div></div>
-  <div class="f"><div class="lab">Уровень тревоги (0–10) <small id="lvTxt"></small></div><div class="scale" id="scale"></div></div>
-  <div class="f"><div class="lab"><span>Что помогло / Что я сделал?</span><button type="button" class="link qe" data-k="help" hidden>изменить</button></div><div class="qa" data-k="help"></div><div class="tw"><textarea id="helpT" rows="2" aria-label="Что помогло / Что я сделал?"></textarea><button type="button" class="mic" data-for="helpT" aria-label="Надиктовать"></button></div></div>
-  <div class="f"><div class="lab"><span>Комментарий</span><button type="button" class="link qe" data-k="note" hidden>изменить</button></div><div class="qa" data-k="note"></div><div class="tw"><textarea id="note" rows="2" aria-label="Комментарий"></textarea><button type="button" class="mic" data-for="note" aria-label="Надиктовать"></button></div><div id="vBlock" style="margin-top:8px"><p class="note" style="margin:0">🎤 Голосовую просто отправь боту в чат — она прикрепится к записи «в процессе».</p><div class="vlist" id="vList"></div></div></div>
-  <div class="row"><button class="save" type="submit" id="saveB" data-m="close">Сохранить и закрыть</button><button class="save alt" type="submit" id="openB" data-m="open">Ещё в процессе</button></div>
-  <div style="text-align:center"><button class="link" type="button" id="clearB">очистить форму</button></div>
-  <div id="msg" role="status"></div>
-</form>
-</div>
-
 <style>
 h2{font-size:20px;margin:34px 0 12px;font-weight:800}
 .rep{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
@@ -137,27 +110,136 @@ h2{font-size:20px;margin:34px 0 12px;font-weight:800}
 #confirm{position:fixed;inset:auto 12px 12px;max-width:520px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 20px 50px -10px rgba(0,0,0,.5);display:none;z-index:9}
 #confirm.on{display:block}
 </style>
-<div class="wrap">
-  <h2>Отчёт для психолога</h2>
+<style>
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+header{background:var(--g);color:var(--gi);padding:16px max(4vw,14px) 18px}
+header .in{max-width:720px;margin:0 auto;display:flex;align-items:center;gap:10px}
+header .in>div{flex:1}
+.back{width:40px;height:40px;border-radius:12px;border:0;background:rgba(255,255,255,.16);color:inherit;display:grid;place-items:center}
+.back svg{width:20px;height:20px}
+.back[hidden]{display:none}
+#hDate{font-size:13px;opacity:.85}
+h1{margin:0;font-size:clamp(24px,6vw,32px);line-height:1.1;font-weight:800;letter-spacing:-.01em}
+#st{font-size:12px;opacity:.8;margin-top:2px}
+.scr[hidden]{display:none}
+.scr{padding-top:14px}
+.card{margin-top:0}#openBox{margin-top:0}#openBox:not([hidden])+.card{margin-top:0}
+.card>.row{bottom:calc(74px + env(safe-area-inset-bottom))}
+/* главная */
+.big{width:100%;border:0;border-top:4px solid var(--g);border-radius:20px;background:var(--card);box-shadow:0 10px 24px -18px rgba(0,40,15,.6);padding:16px;display:flex;align-items:center;gap:14px;text-align:left}
+.big .ic{width:52px;height:52px;border-radius:16px;background:var(--g);color:var(--gi);display:grid;place-items:center;flex:none}
+.big b{font-size:18px;font-weight:800;display:block}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.tile{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:14px;min-height:104px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;gap:10px}
+.tile b{display:block;font-size:16px}
+.tile small,.big small{font-size:12.5px;color:var(--mut)}
+.tile svg,.big svg{width:24px;height:24px}
+.tile .tic{color:var(--g)}
+.tile.acc{background:var(--acc);border-color:var(--acc);color:#241503}.tile.acc small{color:#241503}
+.tile.wide{grid-column:1/-1;min-height:0;flex-direction:row;align-items:center;justify-content:flex-start;gap:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;margin-top:12px}
+.stat .strip{border:0;padding:0;height:60px;background:none}
+.stat .sum{margin:8px 0 0;gap:14px;font-size:13px}.stat .sum b{font-size:16px}
+#openBox{margin-bottom:12px}
+#openBox h3{margin:0 0 8px;font-size:15px;font-weight:800;color:var(--ink)}
+/* разделы записи */
+.sec{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:8px;overflow:hidden}
+.sec>summary{list-style:none;display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:60px;cursor:pointer}
+.sec>summary::-webkit-details-marker{display:none}
+.sec .si{width:34px;height:34px;border-radius:10px;background:var(--gs);color:var(--g);display:grid;place-items:center;flex:none}
+.sec .si svg{width:18px;height:18px}
+.sec .st{flex:1;display:flex;flex-direction:column}
+.sec .st b{font-size:15px}
+.sec .st span{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sec.done .st span{color:var(--ink)}
+.sec .chev{color:var(--mut);transition:transform .2s}
+.sec[open] .chev{transform:rotate(90deg)}
+.sec.done .si{background:var(--g);color:var(--gi)}
+.sec .body{padding:0 14px 14px}
+/* нижнее меню */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs .in{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+nav.tabs button{border:0;background:none;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:600;color:var(--mut)}
+nav.tabs button svg{width:24px;height:24px}
+nav.tabs button[aria-current=page]{color:var(--g);font-weight:800}
+#msg{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:9;max-width:520px;margin:0 auto;text-align:center;pointer-events:none}
+#msg:not(:empty){background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px -10px rgba(0,0,0,.5)}
+/* помощь */
+.breath{display:grid;place-items:center;height:230px}
+.bc{width:110px;height:110px;border-radius:50%;background:var(--gs);border:3px solid var(--g);display:grid;place-items:center;font-weight:800;color:var(--g);text-align:center;transition:transform 4s ease-in-out;font-size:15px}
+.gstep{font-size:22px;font-weight:800;margin:6px 0}
+</style>
+<header><div class="in"><button class="back" id="backB" type="button" aria-label="Назад" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button><div><div id="hDate"></div><h1 id="hTitle">Дневник тревоги</h1><div id="st">Загрузка…</div></div></div></header>
+
+<!-- ГЛАВНАЯ -->
+<div class="wrap scr" data-s="home">
+  <section id="openBox" hidden><h3>В процессе</h3><div id="openList"></div></section>
+  <button class="big" type="button" data-go="rec"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span><b>Новая запись</b><small>Ситуация, тело, мысли, что помогло</small></span></button>
+  <div class="tiles">
+    <button class="tile acc" type="button" id="momB"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>Отметить момент</b><small>время и уровень в одно касание</small></span></button>
+    <button class="tile" type="button" data-go="hist"><svg class="tic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span><b>История</b><small id="histSub">мои записи</small></span></button>
+    <button class="tile" type="button" data-go="help"><svg class="tic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span><b>Дыхание</b><small>и заземление 5-4-3-2-1</small></span></button>
+    <button class="tile" type="button" data-go="psy"><svg class="tic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 3h7l4 4v14H7z"/><path d="M10 12h5M10 16h5"/></svg><span><b>Психологу</b><small>отчёт и ссылка</small></span></button>
+    <button class="tile wide" type="button" data-go="set"><svg class="tic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span><b>Настройки</b><small>PIN, напоминания, хранение</small></span></button>
+  </div>
+  <div class="stat"><div class="strip" id="strip" aria-label="Уровень тревоги в последних записях"></div><div class="sum" id="sum"></div></div>
+</div>
+
+<!-- ЗАПИСЬ -->
+<div class="wrap scr" data-s="rec" hidden>
+<form class="card" id="form" autocomplete="off">
+  <div class="f"><div class="lab">Уровень тревоги (0–10) <small id="lvTxt"></small></div><div class="scale" id="scale"></div>
+    <div class="time" style="margin:12px 0 0"><span>Время:</span><b id="tLabel"></b><button type="button" class="link" id="tBtn">изменить</button>
+    <div id="dtBox"><input type="datetime-local" id="dt" aria-label="Дата и время"><button type="button" class="ghost" id="tNow">Сейчас</button></div></div></div>
+  <details class="sec" data-k="sit"><summary><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></span><span class="st"><b>Ситуация / Триггер</b><span class="pv"></span></span><span class="chev">›</span></summary>
+    <div class="body"><div class="lab"><small>Выбери или напиши</small><button type="button" class="link qe" data-k="sit" hidden>изменить</button></div><div class="qa" data-k="sit"></div><div class="tw"><textarea id="sit" rows="2" aria-label="Ситуация / Триггер"></textarea><button type="button" class="mic" data-for="sit" aria-label="Надиктовать"></button></div></div></details>
+  <details class="sec" data-k="body"><summary><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="5" r="2.5"/><path d="M12 8v7M8 11h8M12 15l-3 6M12 15l3 6"/></svg></span><span class="st"><b>Что чувствую в теле</b><span class="pv"></span></span><span class="chev">›</span></summary>
+    <div class="body"><div class="lab"><small>Выбери или напиши</small><button type="button" class="link qe" data-k="body" hidden>изменить</button></div><div class="qa" data-k="body"></div><div class="tw"><textarea id="bodyT" rows="2" aria-label="Что я чувствую в теле"></textarea><button type="button" class="mic" data-for="bodyT" aria-label="Надиктовать"></button></div></div></details>
+  <details class="sec" data-k="th"><summary><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16v10H9l-5 4z"/></svg></span><span class="st"><b>Какие мысли были</b><span class="pv"></span></span><span class="chev">›</span></summary>
+    <div class="body"><div class="lab"><small>Выбери или напиши</small><button type="button" class="link qe" data-k="th" hidden>изменить</button></div><div class="qa" data-k="th"></div><div class="tw"><textarea id="th" rows="2" aria-label="Какие мысли были?"></textarea><button type="button" class="mic" data-for="th" aria-label="Надиктовать"></button></div></div></details>
+  <details class="sec" data-k="help"><summary><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20s-8-4.5-8-10a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.5-8 10-8 10z"/></svg></span><span class="st"><b>Что помогло / что сделал</b><span class="pv"></span></span><span class="chev">›</span></summary>
+    <div class="body"><div class="lab"><small>Выбери или напиши</small><button type="button" class="link qe" data-k="help" hidden>изменить</button></div><div class="qa" data-k="help"></div><div class="tw"><textarea id="helpT" rows="2" aria-label="Что помогло / Что я сделал?"></textarea><button type="button" class="mic" data-for="helpT" aria-label="Надиктовать"></button></div></div></details>
+  <details class="sec" data-k="note"><summary><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 19h14M7 15l9-9 3 3-9 9H7z"/></svg></span><span class="st"><b>Комментарий и голосовая</b><span class="pv"></span></span><span class="chev">›</span></summary>
+    <div class="body"><div class="lab"><small>Свободный текст</small><button type="button" class="link qe" data-k="note" hidden>изменить</button></div><div class="qa" data-k="note"></div><div class="tw"><textarea id="note" rows="3" aria-label="Комментарий"></textarea><button type="button" class="mic" data-for="note" aria-label="Надиктовать"></button></div><div id="vBlock" style="margin-top:8px"><p class="note" style="margin:0">Голосовую просто отправь боту в чат — она прикрепится к записи «в процессе».</p><div class="vlist" id="vList"></div></div></div></details>
+  <div class="row"><button class="save" type="submit" id="saveB" data-m="close">Сохранить и закрыть</button><button class="save alt" type="submit" id="openB" data-m="open">Ещё в процессе</button></div>
+  <div style="text-align:center"><button class="link" type="button" id="clearB">очистить форму</button></div>
+</form>
+</div>
+
+<!-- ИСТОРИЯ -->
+<div class="wrap scr" data-s="hist" hidden>
+  <div id="list"></div>
+</div>
+
+<!-- ПОМОЩЬ -->
+<div class="wrap scr" data-s="help" hidden>
   <div class="rep">
-    <p>Бот пришлёт отчёт тебе в чат — оттуда пересылаешь психологу.</p>
+    <b>Дыхание</b>
+    <div class="seg" id="brSeg" style="margin-top:10px"><button type="button" data-v="4,4,4,4" aria-pressed="true">Квадрат 4-4-4-4</button><button type="button" data-v="4,7,8,0" aria-pressed="false">4-7-8</button><button type="button" data-v="4,0,6,0" aria-pressed="false">Спокойное 4-6</button></div>
+    <div class="breath"><div class="bc" id="bc">Нажми<br>«Начать»</div></div>
+    <div class="row"><button class="save" type="button" id="brB">Начать</button></div>
+    <p class="note" style="margin:10px 0 0">Дыши в ритме круга: растёт — вдох, стоит — задержка, сжимается — выдох. 2–3 минуты обычно достаточно.</p>
+  </div>
+  <div class="rep" style="margin-top:12px">
+    <b>Заземление 5-4-3-2-1</b>
+    <p class="note" style="margin:4px 0 0">Возвращает внимание в «здесь и сейчас». Не спеши, называй про себя или вслух.</p>
+    <div class="gstep" id="gStep">5 вещей, которые видишь</div>
+    <div class="row"><button class="ghost prim" type="button" id="gNext" style="flex:1">Дальше</button><button class="ghost" type="button" id="gReset">Сначала</button></div>
+  </div>
+  <p style="text-align:center;margin:18px 0 4px"><a href="/help" id="helpL" class="link" style="font-size:15px">Как всё устроено и политика конфиденциальности</a></p>
+</div>
+
+<!-- ПСИХОЛОГУ -->
+<div class="wrap scr" data-s="psy" hidden>
+  <div class="rep">
+    <b>Отчёт</b>
+    <p style="margin-top:4px">Бот пришлёт отчёт тебе в чат — оттуда пересылаешь психологу.</p>
     <div class="seg" id="seg"><button type="button" data-d="7" aria-pressed="true">7 дней</button><button type="button" data-d="14" aria-pressed="false">14 дней</button><button type="button" data-d="0" aria-pressed="false">Всё</button></div>
     <div class="row"><button class="ghost prim" id="imgB" type="button">Картинкой в чат</button><button class="ghost" id="copyB" type="button">Скопировать текстом</button><button class="ghost" id="csvB" type="button">Таблица в чат</button></div>
   </div>
-  <h2>Мои записи</h2>
-  <div class="strip" id="strip" aria-label="Уровень тревоги в последних записях"></div>
-  <div class="sum" id="sum"></div>
-  <div id="list"></div>
-  <h2>Настройки</h2>
-  <div class="rep"><div class="row" style="justify-content:space-between"><span><b>Напоминания</b><br><span class="note">вечером, если за день не было записей, и если запись долго «в процессе»</span></span><button class="ghost" id="remB" type="button" aria-pressed="true">Вкл</button></div>
-  <div class="row" style="justify-content:space-between;margin-top:14px"><span><b>PIN-код</b><br><span class="note" id="pinTxt">не установлен</span></span><span class="row" style="gap:8px" id="pinBtns"></span></div>
-  <div id="trustRow" hidden style="margin-top:14px"><b>Доверенный человек</b><br><span class="note" id="trustTxt"></span><div class="row" style="gap:8px;margin-top:8px" id="trustBtns"></div></div>
-  <div style="margin-top:16px"><b>Хранить записи</b><br><span class="note">Более старые удаляются автоматически раз в день</span>
-    <div class="seg" id="retSeg" style="margin-top:8px"><button type="button" data-v="0" aria-pressed="true">Всегда</button><button type="button" data-v="365" aria-pressed="false">Год</button><button type="button" data-v="90" aria-pressed="false">90 дней</button><button type="button" data-v="30" aria-pressed="false">30 дней</button></div></div>
-  <div style="margin-top:14px"><label class="ghost" for="impF" style="display:inline-flex;align-items:center">Импорт из старой версии (.json)</label><input type="file" id="impF" accept=".json,application/json" hidden></div></div>
-  <h2>Доступ для психолога</h2>
-  <div class="rep" id="shareBox">
-    <p>Ссылка открывается в обычном браузере, без Telegram. Только просмотр. Закрыть доступ можно в любой момент.</p>
+  <div class="rep" id="shareBox" style="margin-top:12px">
+    <b>Ссылка «только просмотр»</b>
+    <p style="margin-top:4px">Открывается в обычном браузере, без Telegram. Закрыть доступ можно в любой момент.</p>
     <div class="lab" style="font-size:14px;font-weight:700;margin-bottom:6px">Какие записи показывать</div>
     <div class="seg" id="shDays"><button type="button" data-v="14" aria-pressed="false">14 дней</button><button type="button" data-v="30" aria-pressed="true">30 дней</button><button type="button" data-v="0" aria-pressed="false">Все</button></div>
     <div class="lab" style="font-size:14px;font-weight:700;margin-bottom:6px">Сколько действует ссылка</div>
@@ -165,10 +247,34 @@ h2{font-size:20px;margin:34px 0 12px;font-weight:800}
     <button class="ghost prim" id="shNew" type="button" style="width:100%">Создать ссылку</button>
     <div id="shList" style="margin-top:12px;display:grid;gap:10px"></div>
   </div>
-  <div class="rep" style="margin-top:16px"><b>Удалить все мои данные</b><br><span class="note">Записи, быстрые ответы, ссылки, PIN и доверенный человек. Восстановить будет нельзя.</span><br><button class="ghost" type="button" id="wipeB" style="margin-top:10px;color:#b3261e;border-color:#b3261e">Удалить всё</button></div>
-  <p style="text-align:center;margin:22px 0 4px"><a href="/help" id="helpL" class="link" style="font-size:15px">Как всё устроено и политика конфиденциальности</a></p>
-  <p class="note" id="priv">Записи видишь только ты. Хранятся на твоём сервере.</p>
 </div>
+
+<!-- НАСТРОЙКИ -->
+<div class="wrap scr" data-s="set" hidden>
+  <div class="rep"><div class="row" style="justify-content:space-between"><span><b>Напоминания</b><br><span class="note">вечером, если за день не было записей, и если запись долго «в процессе»</span></span><button class="ghost" id="remB" type="button" aria-pressed="true">Вкл</button></div>
+  <div class="row" style="justify-content:space-between;margin-top:14px"><span><b>PIN-код</b><br><span class="note" id="pinTxt">не установлен</span></span><span class="row" style="gap:8px" id="pinBtns"></span></div>
+  <div id="trustRow" hidden style="margin-top:14px"><b>Доверенный человек</b><br><span class="note" id="trustTxt"></span><div class="row" style="gap:8px;margin-top:8px" id="trustBtns"></div></div>
+  <div style="margin-top:16px"><b>Хранить записи</b><br><span class="note">Более старые удаляются автоматически раз в день</span>
+    <div class="seg" id="retSeg" style="margin-top:8px"><button type="button" data-v="0" aria-pressed="true">Всегда</button><button type="button" data-v="365" aria-pressed="false">Год</button><button type="button" data-v="90" aria-pressed="false">90 дней</button><button type="button" data-v="30" aria-pressed="false">30 дней</button></div></div>
+  <div style="margin-top:14px"><label class="ghost" for="impF" style="display:inline-flex;align-items:center">Импорт из старой версии (.json)</label><input type="file" id="impF" accept=".json,application/json" hidden></div></div>
+  <div class="rep" style="margin-top:12px"><b>Удалить все мои данные</b><br><span class="note">Записи, быстрые ответы, ссылки, PIN и доверенный человек. Восстановить будет нельзя.</span><br><button class="ghost" type="button" id="wipeB" style="margin-top:10px;color:#b3261e;border-color:#b3261e">Удалить всё</button></div>
+  <p class="note" id="priv" style="text-align:center">Записи видишь только ты. Хранятся на твоём сервере.</p>
+</div>
+
+<div id="msg" role="status"></div>
+<div id="momM" role="dialog" aria-modal="true" aria-labelledby="momH"><div class="fin-in">
+  <h2 id="momH">Отметить момент</h2><p class="note" style="margin:0 0 12px">Насколько тревожно сейчас? Запись появится «в процессе» — остальное допишешь потом.</p>
+  <div class="scale" id="mScale"></div>
+  <div class="row" style="margin-top:14px"><button class="ghost" id="mNo" type="button" style="flex:1">Отмена</button></div>
+</div></div>
+<style>#momM{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;z-index:10;align-items:flex-end;justify-content:center}#momM.on{display:flex}</style>
+
+<nav class="tabs" aria-label="Разделы"><div class="in">
+  <button type="button" data-go="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Главная</button>
+  <button type="button" data-go="rec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Запись</button>
+  <button type="button" data-go="hist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>История</button>
+  <button type="button" data-go="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Помощь</button>
+</div></nav>
 <div id="fin" role="dialog" aria-modal="true" aria-labelledby="finH"><div class="fin-in">
   <h2 id="finH">Подвести итог</h2><p class="note" id="finSub" style="margin:0 0 12px"></p>
   <div class="f"><div class="lab">Уровень в конце (0–10) <small id="fLvTxt"></small></div><div class="scale" id="fScale"></div></div>
@@ -278,13 +384,14 @@ const vdur=v=>v&&v.dur?` ${Math.floor(v.dur/60)}:${pad(v.dur%60)}`:"";
 function renderVoices(){$("vList").innerHTML=voices.map((v,i)=>`<div class="vitem"><span style="flex:1">🎤 Голосовая${esc(vdur(v))}</span><button type="button" class="ghost" data-vi="${i}">Убрать</button></div>`).join("")}
 $("vList").onclick=e=>{const b=e.target.closest("[data-vi]");if(b){voices.splice(+b.dataset.vi,1);renderVoices();draft()}};
 
-function resetForm(){["sit","bodyT","th","helpT","note"].forEach(i=>$(i).value="");sel={sit:[],body:[],th:[],help:[],note:[]};addK=null;editK=null;renderAllQA();setLevel(null);editId=null;editTs=null;customTs=null;voices=[];renderVoices();$("dtBox").classList.remove("on");showTime();$("saveB").textContent="Сохранить и закрыть";$("openB").textContent="Ещё в процессе";try{localStorage.removeItem("ad_draft")}catch(e){}}
+function resetForm(){["sit","bodyT","th","helpT","note"].forEach(i=>$(i).value="");sel={sit:[],body:[],th:[],help:[],note:[]};addK=null;editK=null;renderAllQA();setLevel(null);editId=null;editTs=null;customTs=null;voices=[];renderVoices();$("dtBox").classList.remove("on");showTime();$("saveB").textContent="Сохранить и закрыть";$("openB").textContent="Ещё в процессе";try{localStorage.removeItem("ad_draft")}catch(e){}updPv();if(cur==="rec")$("hTitle").textContent=TITLES.rec}
 $("clearB").onclick=resetForm;
 
 function readForm(){const o={level,voice:[...voices],sel:JSON.parse(JSON.stringify(sel))};for(const k in QK){o[QK[k][0]]=[...sel[k]];o[QK[k][1]]=$(TA[k]).value.trim()}return o}
-function fillForm(e,raw){for(const k in QK){const arr=ru(e[QK[k][0]]);if(raw&&e.sel){sel[k]=[...(e.sel[k]||[])];$(TA[k]).value=e[QK[k][1]]||"";continue}sel[k]=arr.filter(x=>quick[k].includes(x));$(TA[k]).value=[...arr.filter(x=>!quick[k].includes(x)),e[QK[k][1]]].filter(Boolean).join(", ")}setLevel(e.level??null);voices=[...(e.voice||[])];renderVoices();addK=null;editK=null;renderAllQA()}
+function fillForm(e,raw){for(const k in QK){const arr=ru(e[QK[k][0]]);if(raw&&e.sel){sel[k]=[...(e.sel[k]||[])];$(TA[k]).value=e[QK[k][1]]||"";continue}sel[k]=arr.filter(x=>quick[k].includes(x));$(TA[k]).value=[...arr.filter(x=>!quick[k].includes(x)),e[QK[k][1]]].filter(Boolean).join(", ")}setLevel(e.level??null);voices=[...(e.voice||[])];renderVoices();addK=null;editK=null;renderAllQA();updPv()}
 function draft(){if(editId)return;try{localStorage.setItem("ad_draft",JSON.stringify(readForm()))}catch(e){}}
-$("form").addEventListener("input",e=>{if(e.target.id!=="dt")draft()});
+$("form").addEventListener("input",e=>{if(e.target.id!=="dt")draft();updPv()});
+$("form").addEventListener("click",()=>setTimeout(updPv));
 try{const d=JSON.parse(localStorage.getItem("ad_draft")||"null");if(d)fillForm(d,true)}catch(e){}
 showTime();
 
@@ -308,9 +415,8 @@ $("form").onsubmit=async ev=>{
   $("saveB").disabled=$("openB").disabled=true;
   try{
     await saveRec(id,e);
-    flash(mode==="open"?"Сохранено · висит сверху, пока не подведёшь итог":(editId?"Изменения сохранены ✓":"Записано ✓ ")+(editId?"":fmt(e.ts)));resetForm();
+    flash(mode==="open"?"Сохранено · висит сверху, пока не подведёшь итог":(editId?"Изменения сохранены ✓":"Записано ✓ ")+(editId?"":fmt(e.ts)));resetForm();go("home");
     if(finishAfter)setTimeout(()=>openFinish(id),50);
-    else if(mode==="open")window.scrollTo({top:0,behavior:"smooth"});
   }catch(err){flash(err&&err.code==="quota_exceeded"?"Хранилище заполнено — удали старые записи":"Не получилось сохранить, попробуй ещё раз")}
   $("saveB").disabled=$("openB").disabled=false;
 };
@@ -328,12 +434,13 @@ function render(){
   $("openList").innerHTML=op.map(e=>{const sit=sitOf(e);return `<article class="op" data-id="${esc(e.id)}"><div class="top"><span class="pill">идёт ${esc(fmtDur(Date.now()-e.ts))}</span>${e.level!=null?`<span class="mini" style="background:${col(e.level)}">${e.level}</span>`:""}<span class="note">с ${esc(fmt(e.ts))}</span></div>${sit?`<div class="t">${esc(sit)}</div>`:""}<div class="act"><button class="ghost prim" data-a="fin" type="button">Подвести итог</button><button class="ghost" data-a="edit" type="button">Дописать</button></div></article>`}).join("");
   const v=sorted().filter(e=>!e.open);
   $("list").innerHTML=v.length?v.map(e=>{const body=bodyOf(e),help=helpOf(e),sit=sitOf(e),th=thOf(e),nt=noteOf(e);
-    return `<article class="e" data-id="${esc(e.id)}"><div class="badge${e.level==null&&e.levelEnd==null?" no":""}${e.levelEnd!=null?" rng":""}" style="${(e.levelEnd??e.level)!=null?"background:"+col(e.levelEnd??e.level):""}">${esc(e.levelEnd!=null?(e.level??"–")+"→"+e.levelEnd:(e.level??"–"))}</div><div><div class="when">${esc(fmt(e.ts))}${durStr(e)?` · <span class="dur">${esc(durStr(e))}</span>`:""}</div>${sit?`<div class="t">${esc(sit)}</div>`:""}<dl>${body?`<div><dt>Что чувствую в теле: </dt><dd>${esc(body)}</dd></div>`:""}${th?`<div><dt>Мысли: </dt><dd>${esc(th)}</dd></div>`:""}${help?`<div><dt>Что помогло / сделал: </dt><dd>${esc(help)}</dd></div>`:""}${nt?`<div><dt>Комментарий: </dt><dd>${esc(nt)}</dd></div>`:""}${e.summary?`<div><dt>Итог: </dt><dd>${esc(e.summary)}</dd></div>`:""}</dl>${(e.voice||[]).map((v,i)=>v&&v.tg?`<button class="ghost" style="margin-top:6px" data-a="voice" data-i="${i}" type="button">▶ Голосовая${esc(vdur(v))} — прислать в чат</button>`:"").join(" ")}<div class="act"><button class="ghost" data-a="edit" type="button">Изменить</button><button class="ghost" data-a="del" type="button">Удалить</button></div></div></article>`}).join(""):`<div class="empty">Пока пусто. Первая запись — сверху.</div>`;
+    return `<article class="e" data-id="${esc(e.id)}"><div class="badge${e.level==null&&e.levelEnd==null?" no":""}${e.levelEnd!=null?" rng":""}" style="${(e.levelEnd??e.level)!=null?"background:"+col(e.levelEnd??e.level):""}">${esc(e.levelEnd!=null?(e.level??"–")+"→"+e.levelEnd:(e.level??"–"))}</div><div><div class="when">${esc(fmt(e.ts))}${durStr(e)?` · <span class="dur">${esc(durStr(e))}</span>`:""}</div>${sit?`<div class="t">${esc(sit)}</div>`:""}<dl>${body?`<div><dt>Что чувствую в теле: </dt><dd>${esc(body)}</dd></div>`:""}${th?`<div><dt>Мысли: </dt><dd>${esc(th)}</dd></div>`:""}${help?`<div><dt>Что помогло / сделал: </dt><dd>${esc(help)}</dd></div>`:""}${nt?`<div><dt>Комментарий: </dt><dd>${esc(nt)}</dd></div>`:""}${e.summary?`<div><dt>Итог: </dt><dd>${esc(e.summary)}</dd></div>`:""}</dl>${(e.voice||[]).map((v,i)=>v&&v.tg?`<button class="ghost" style="margin-top:6px" data-a="voice" data-i="${i}" type="button">▶ Голосовая${esc(vdur(v))} — прислать в чат</button>`:"").join(" ")}<div class="act"><button class="ghost" data-a="edit" type="button">Изменить</button><button class="ghost" data-a="del" type="button">Удалить</button></div></div></article>`}).join(""):`<div class="empty">Пока пусто. Нажми «Новая запись» на главной.</div>`;
+  $("histSub").textContent=entries.length?entries.length+" "+plural(entries.length):"пока пусто";
 }
 $("list").onclick=$("openList").onclick=ev=>{const b=ev.target.closest("button[data-a]");if(!b)return;const id=b.closest("[data-id]").dataset.id;const e=entries.find(x=>x.id===id);if(!e)return;
   if(b.dataset.a==="fin"){openFinish(id);return}
   if(b.dataset.a==="voice"){api("POST",`/api/voice/${encodeURIComponent(id)}/${b.dataset.i}`).then(()=>{flash("Отправил голосовую в чат");try{TG.HapticFeedback.notificationOccurred("success")}catch(e){}}).catch(()=>flash("Не получилось отправить"));return}
-  if(b.dataset.a==="edit"){fillForm(e);editId=id;editTs=e.ts;showTime();$("saveB").textContent=e.open?"Сохранить и подвести итог":"Сохранить изменения";$("openB").textContent=e.open?"Сохранить, ещё идёт":"Вернуть в процесс";$("form").scrollIntoView({behavior:"smooth"})}
+  if(b.dataset.a==="edit"){fillForm(e);editId=id;editTs=e.ts;showTime();$("saveB").textContent=e.open?"Сохранить и подвести итог":"Сохранить изменения";$("openB").textContent=e.open?"Сохранить, ещё идёт":"Вернуть в процесс";go("rec")}
   else{delId=id;$("confirm").classList.add("on");$("cNo").focus()}};
 $("cNo").onclick=()=>{$("confirm").classList.remove("on");delId=null};
 $("cYes").onclick=async()=>{const id=delId;$("confirm").classList.remove("on");delId=null;if(!id)return;
@@ -508,6 +615,48 @@ $("shList").onclick=async ev=>{const b=ev.target.closest("button[data-s]");if(!b
   else if(b.dataset.s==="send"){try{await api("POST",`/api/shares/${id}/send`);flash("Ссылка в чате с ботом — перешли психологу")}catch(e){flash("Не получилось отправить")}}
   else if(delShare!==id){delShare=id;b.textContent="Точно закрыть?";setTimeout(()=>{if(delShare===id){delShare=null;renderSec()}},4000)}
   else{delShare=null;try{await api("DELETE",`/api/shares/${id}`);shares=shares.filter(s=>s.id!==id);renderSec();flash("Доступ закрыт")}catch(e){flash("Не получилось")}}};
+
+// экраны
+const plural=n=>{const a=n%10,b=n%100;return a===1&&b!==11?"запись":a>=2&&a<=4&&(b<12||b>14)?"записи":"записей"};
+const TITLES={home:"Дневник тревоги",rec:"Новая запись",hist:"История",help:"Помощь",psy:"Психологу",set:"Настройки"};
+let cur="home";
+function go(s){if(!TITLES[s])s="home";cur=s;document.querySelectorAll(".scr").forEach(x=>x.hidden=x.dataset.s!==s);
+  $("hTitle").textContent=s==="rec"&&editId?"Изменить запись":TITLES[s];$("backB").hidden=s==="home";
+  document.querySelectorAll("nav.tabs [data-go]").forEach(b=>{if(b.dataset.go===s)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
+  try{if(TG&&TG.BackButton){if(s==="home")TG.BackButton.hide();else TG.BackButton.show()}}catch(e){}
+  if(s!=="help")stopBreath();window.scrollTo(0,0)}
+document.addEventListener("click",ev=>{const b=ev.target.closest("[data-go]");if(b)go(b.dataset.go)});
+$("backB").onclick=()=>go("home");
+try{if(TG&&TG.BackButton)TG.BackButton.onClick(()=>go("home"))}catch(e){}
+$("hDate").textContent=new Date().toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"long"});
+function updPv(){document.querySelectorAll(".sec[data-k]").forEach(d=>{const k=d.dataset.k;const t=[...sel[k],$(TA[k]).value.trim()].filter(Boolean).join(", ")+(k==="note"&&voices.length?" · голосовых: "+voices.length:"");
+  d.querySelector(".pv").textContent=t||"Нажми, чтобы добавить";d.classList.toggle("done",!!t)})}
+// отметить момент
+$("mScale").innerHTML=Array.from({length:11},(_,i)=>`<button type="button" class="lv" data-l="${i}" style="background:${col(i)};color:#fff">${i}</button>`).join("");
+$("momB").onclick=()=>$("momM").classList.add("on");
+$("mNo").onclick=()=>$("momM").classList.remove("on");
+$("momM").onclick=ev=>{if(ev.target.id==="momM")$("momM").classList.remove("on")};
+$("mScale").onclick=async ev=>{const b=ev.target.closest(".lv");if(!b)return;const l=+b.dataset.l,ts=Date.now();
+  const rec={level:l,voice:[],sitQ:[],sit:"",body:[],bodyT:"",thQ:[],th:"",help:[],helpT:"",noteQ:[],note:"",ts,open:true};
+  const id="e"+ts.toString(36)+Math.random().toString(36).slice(2,6);$("momM").classList.remove("on");
+  try{await saveRec(id,rec);flash(`Отмечено: уровень ${l}. Итог подведёшь потом`);try{TG.HapticFeedback.notificationOccurred("success")}catch(e){}}catch(e){flash("Не получилось сохранить")}};
+// дыхание
+let brT=null,brOn=false;
+function stopBreath(){brOn=false;clearTimeout(brT);const c=$("bc");if(!c)return;c.style.transition="transform .6s";c.style.transform="scale(1)";c.innerHTML="Нажми<br>«Начать»";$("brB").textContent="Начать"}
+function breath(){const p=$("brSeg").querySelector("[aria-pressed=true]").dataset.v.split(",").map(Number);
+  const ph=[["Вдох",p[0],1.7],["Задержка",p[1],0],["Выдох",p[2],1],["Задержка",p[3],0]];let i=0;
+  const step=()=>{if(!brOn)return;while(!ph[i][1])i=(i+1)%4;const [n,sec,sc]=ph[i],c=$("bc");
+    if(sc){c.style.transition=`transform ${sec}s ease-in-out`;c.style.transform=`scale(${sc})`}
+    let left=sec;c.textContent=`${n} ${left}`;
+    const tick=()=>{if(!brOn)return;left--;if(left>0){c.textContent=`${n} ${left}`;brT=setTimeout(tick,1000)}else{i=(i+1)%4;step()}};brT=setTimeout(tick,1000)};
+  step()}
+$("brB").onclick=()=>{if(brOn){stopBreath();return}brOn=true;$("brB").textContent="Стоп";breath()};
+$("brSeg").onclick=ev=>{const b=ev.target.closest("button");if(!b)return;$("brSeg").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));stopBreath()};
+// заземление
+const GS=["5 вещей, которые видишь","4 вещи, которые можешь потрогать","3 звука, которые слышишь","2 запаха, которые чувствуешь","1 вкус — или одна вещь, за которую себя похвалишь","Готово. Сделай медленный выдох."];let gi=0;
+const gr=()=>{$("gStep").textContent=GS[gi];$("gNext").hidden=gi>=GS.length-1};
+$("gNext").onclick=()=>{gi=Math.min(gi+1,GS.length-1);gr()};$("gReset").onclick=()=>{gi=0;gr()};gr();
+updPv();go("home");
 
 // загрузка
 let pinOn=false,shares=[];
