@@ -326,7 +326,9 @@ nav.tabs button[aria-current=page]{color:var(--g);font-weight:800}
 
 <div id="msg" role="status"></div>
 <div id="momM" role="dialog" aria-modal="true" aria-labelledby="momH"><div class="fin-in">
-  <h2 id="momH">Отметить момент</h2><p class="note" style="margin:0 0 12px">Насколько тревожно сейчас? Запись появится «в процессе» — остальное допишешь потом.</p>
+  <h2 id="momH">Отметить момент</h2>
+  <textarea id="mTxt" rows="2" maxlength="500" placeholder="Что происходит? Пару слов — необязательно" style="width:100%;margin:0 0 10px"></textarea>
+  <p class="note" style="margin:0 0 8px">Насколько тревожно сейчас? Нажми цифру — и запись сохранится «в процессе», остальное допишешь потом.</p>
   <div class="scale" id="mScale"></div>
   <div class="row" style="margin-top:14px"><button class="ghost" id="mNo" type="button" style="flex:1">Отмена</button></div>
 </div></div>
@@ -400,6 +402,7 @@ const lvStr=e=>e.levelEnd!=null?`${e.level??"–"} → ${e.levelEnd}`:`${e.level
 const durStr=e=>e.open?"в процессе":e.endTs?"длилось "+fmtDur(e.endTs-e.ts):"";
 const BG={1:{s:"Нормально",t:"Нормально",c:"hsl(140 55% 40%)"},2:{s:"Есть тревога",t:"Есть фоновая тревога",c:"hsl(38 85% 46%)"},3:{s:"Тяжело весь день",t:"Тяжело, тревога весь день",c:"hsl(8 70% 46%)"}};
 const isDay=e=>e&&e.kind==="day";
+const bgStat=list=>{const c={1:0,2:0,3:0};list.filter(isDay).forEach(e=>{if(c[e.bg]!=null)c[e.bg]++});const n=c[1]+c[2]+c[3];return n?{c,n,txt:`нормально ${c[1]} · есть тревога ${c[2]} · тяжело ${c[3]}`}:null};
 const dayDate=e=>{const [y,m,d]=String(e.day||"").split("-");return d?`${d}.${m}.${y}`:fmtShort(e.ts)};
 const bgText=e=>(BG[e.bg]?BG[e.bg].t:"—")+(e.note?" — "+e.note:"");
 const ZN={head:"голова",throat:"горло",neck:"шея / затылок",shoulders:"плечи",chest:"грудь",upperback:"верх спины",stomach:"живот",lowerback:"поясница",arms:"руки",hands:"кисти",legs:"ноги"};
@@ -498,7 +501,7 @@ function render(){
   $("strip").innerHTML=lv.length?lv.map(e=>`<i style="height:${Math.max(4,e.level*10)}%;background:${col(e.level)}" title="${esc(fmtShort(e.ts))}: ${e.level}"></i>`).join(""):`<span class="note" style="margin:auto">Здесь появится график уровня тревоги</span>`;
   const wk=entries.filter(e=>!isDay(e)&&e.ts>Date.now()-7*864e5),wl=wk.filter(e=>e.level!=null);
   const avg=wl.length?(wl.reduce((s,e)=>s+e.level,0)/wl.length).toFixed(1):"—",mx=wl.length?Math.max(...wl.map(e=>e.level)):"—";
-  $("sum").innerHTML=`<span>За 7 дней: <b>${wk.length}</b> ${plural(wk.length)}</span><span>Средний уровень: <b>${avg}</b></span><span>Максимум: <b>${mx}</b></span>`;
+  {const bs=bgStat(entries.filter(e=>e.ts>Date.now()-7*864e5));$("sum").innerHTML=`<span>За 7 дней: <b>${wk.length}</b> ${plural(wk.length)}</span><span>Средний уровень: <b>${avg}</b></span><span>Максимум: <b>${mx}</b></span>`+(bs?`<span style="flex-basis:100%">Фон дней: ${[1,2,3].map(v=>`<i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${BG[v].c};margin:0 3px 0 6px"></i><b>${bs.c[v]}</b>`).join("")} <span class="note">(${bs.n} ${bs.n%10===1&&bs.n%100!==11?"день":bs.n%10>=2&&bs.n%10<=4&&(bs.n%100<12||bs.n%100>14)?"дня":"дней"} отмечено)</span></span>`:"")}
   const op=sorted().filter(e=>e.open);
   $("openBox").hidden=!op.length;
   $("openList").innerHTML=op.map(e=>{const sit=sitOf(e);return `<article class="op" data-id="${esc(e.id)}"><div class="top"><span class="pill">идёт ${esc(fmtDur(Date.now()-e.ts))}</span>${e.level!=null?`<span class="mini" style="background:${col(e.level)}">${e.level}</span>`:""}<span class="note">с ${esc(fmt(e.ts))}</span></div>${sit?`<div class="t">${esc(sit)}</div>`:""}<div class="act"><button class="ghost prim" data-a="fin" type="button">Подвести итог</button><button class="ghost" data-a="edit" type="button">Дописать</button></div></article>`}).join("");
@@ -545,7 +548,7 @@ setInterval(()=>{if(entries.some(e=>e.open))render()},30000);
 
 // report: text
 const rangeName=()=>days?`за ${days} дней`:"за всё время";
-function asText(){const v=period();if(!v.length)return"";return `Дневник тревоги (${rangeName()})\n\n`+v.slice().reverse().map(e=>isDay(e)?`${dayDate(e)} — фон дня: ${bgText(e)}`:[`${fmt(e.ts)} — уровень тревоги ${lvStr(e)}/10`+(durStr(e)?` (${durStr(e)})`:""),sitOf(e)&&`Ситуация / Триггер: ${sitOf(e)}`,bodyOf(e)&&`Что я чувствую в теле: ${bodyOf(e)}`,thOf(e)&&`Какие мысли были: ${thOf(e)}`,helpOf(e)&&`Что помогло / Что я сделал: ${helpOf(e)}`,noteOf(e)&&`Комментарий: ${noteOf(e)}`,e.summary&&`Итог: ${e.summary}`,(e.voice||[]).length&&`(есть голосовая заметка)`].filter(Boolean).join("\n")).join("\n\n")}
+function asText(){const v=period();if(!v.length)return"";const bs=bgStat(v);return `Дневник тревоги (${rangeName()})\n`+(bs?`Фон дней (${bs.n}): ${bs.txt}\n`:"")+`\n`+v.slice().reverse().map(e=>isDay(e)?`${dayDate(e)} — фон дня: ${bgText(e)}`:[`${fmt(e.ts)} — уровень тревоги ${lvStr(e)}/10`+(durStr(e)?` (${durStr(e)})`:""),sitOf(e)&&`Ситуация / Триггер: ${sitOf(e)}`,bodyOf(e)&&`Что я чувствую в теле: ${bodyOf(e)}`,thOf(e)&&`Какие мысли были: ${thOf(e)}`,helpOf(e)&&`Что помогло / Что я сделал: ${helpOf(e)}`,noteOf(e)&&`Комментарий: ${noteOf(e)}`,e.summary&&`Итог: ${e.summary}`,(e.voice||[]).length&&`(есть голосовая заметка)`].filter(Boolean).join("\n")).join("\n\n")}
 $("copyB").onclick=async()=>{const t=asText();if(!t){flash("Нет записей за этот период");return}try{await navigator.clipboard.writeText(t);flash("Скопировано — вставь в чат психологу")}catch(e){flash("Не получилось скопировать")}};
 function asCsv(){const q=s=>'"'+String(s??"").replace(/"/g,'""')+'"';const h=["Дата","Ситуация / Триггер","Что я чувствую в теле","Какие мысли были?","Уровень тревоги (0–10)","Что помогло / Что я сделал?","Комментарий","Уровень в конце","Длительность","Итог"];
   return "﻿"+[h,...period().slice().reverse().map(e=>isDay(e)?[dayDate(e),"","","","","","Фон дня: "+bgText(e),"","",""]:[fmtShort(e.ts),sitOf(e),bodyOf(e),thOf(e),e.level??"",helpOf(e),noteOf(e),e.levelEnd??"",e.open?"в процессе":e.endTs?fmtDur(e.endTs-e.ts):"",e.summary||""])].map(r=>r.map(q).join(";")).join("\r\n")}
@@ -561,15 +564,15 @@ async function reportBlob(){
     [["Ситуация / Триггер",sitOf(e)],["Что я чувствую в теле",bodyOf(e)],["Какие мысли были?",thOf(e)],["Что помогло / Что я сделал?",helpOf(e)],["Комментарий",noteOf(e)],["Итог",e.summary],(e.voice||[]).length?["Голос","есть голосовая заметка (в приложении)"]:null].filter(r=>r&&r[1]).forEach(([k,val])=>rows.push({k,lines:wrap(x,val,IW-10)}));
     const h=64+rows.reduce((s,r)=>s+30+r.lines.length*36+8,0)+18;return{e,rows,h:Math.max(h,130)}});
   const lv=v.filter(e=>e.level!=null),avg=lv.length?(lv.reduce((s,e)=>s+e.level,0)/lv.length).toFixed(1):"—",mx=lv.length?Math.max(...lv.map(e=>e.level)):"—";
-  const H=330+blocks.reduce((s,b)=>s+b.h+20,0)+60;
+  const H=350+blocks.reduce((s,b)=>s+b.h+20,0)+60;
   c.width=W;c.height=H;
   x.fillStyle="#f4f7f3";x.fillRect(0,0,W,H);
   x.fillStyle="#0f4c25";x.fillRect(0,0,W,200);
   x.fillStyle="#fff";x.font=F(800,52);x.fillText("Дневник тревоги",P,96);
   x.font=F(500,26);x.globalAlpha=.85;x.fillText(`${rangeName()} · ${v.filter(e=>!isDay(e)).length} ${plural(v.filter(e=>!isDay(e)).length)}`+(v.length?` · ${fmtShort(v[0].ts).slice(0,5)}–${fmtShort(v[v.length-1].ts).slice(0,5)}`:""),P,146);x.globalAlpha=1;
   x.fillStyle="#14201a";x.font=F(500,26);x.fillText(`Средний уровень: `,P,260);let mw=x.measureText("Средний уровень: ").width;x.font=F(800,30);x.fillText(String(avg),P+mw,260);
-  x.font=F(500,26);x.fillText("Максимум: ",P+360,260);mw=x.measureText("Максимум: ").width;x.font=F(800,30);x.fillText(String(mx),P+360+mw,260);
-  let y=310;
+  {const bs=bgStat(v);if(bs){x.fillStyle="#14201a";x.font=F(500,24);x.fillText("Фон дней: "+bs.txt,P,296)}}x.fillStyle="#14201a";x.font=F(500,26);x.fillText("Максимум: ",P+360,260);mw=x.measureText("Максимум: ").width;x.font=F(800,30);x.fillText(String(mx),P+360+mw,260);
+  let y=bgStat(v)?330:310;
   for(const b of blocks){const e=b.e;
     x.fillStyle="#fff";x.strokeStyle="#d6e2d9";x.lineWidth=2;x.beginPath();x.roundRect(P,y,W-P*2,b.h,20);x.fill();x.stroke();
     x.fillStyle=isDay(e)?(BG[e.bg]||{c:"#9aa79f"}).c:col(e.levelEnd??e.level);x.beginPath();x.roundRect(P+20,y+22,68,68,16);x.fill();
@@ -703,11 +706,11 @@ function updPv(){document.querySelectorAll(".sec[data-k]").forEach(d=>{const k=d
   d.querySelector(".pv").textContent=t||"Нажми, чтобы добавить";d.classList.toggle("done",!!t)})}
 // отметить момент
 $("mScale").innerHTML=Array.from({length:11},(_,i)=>`<button type="button" class="lv" data-l="${i}" style="background:${col(i)};color:#fff">${i}</button>`).join("");
-$("momB").onclick=()=>$("momM").classList.add("on");
+$("momB").onclick=()=>{$("mTxt").value="";$("momM").classList.add("on")};
 $("mNo").onclick=()=>$("momM").classList.remove("on");
 $("momM").onclick=ev=>{if(ev.target.id==="momM")$("momM").classList.remove("on")};
 $("mScale").onclick=async ev=>{const b=ev.target.closest(".lv");if(!b)return;const l=+b.dataset.l,ts=Date.now();
-  const rec={level:l,voice:[],sitQ:[],sit:"",body:[],bodyT:"",thQ:[],th:"",help:[],helpT:"",noteQ:[],note:"",ts,open:true};
+  const rec={level:l,voice:[],sitQ:[],sit:$("mTxt").value.trim(),body:[],bodyT:"",thQ:[],th:"",help:[],helpT:"",noteQ:[],note:"",ts,open:true};
   const id="e"+ts.toString(36)+Math.random().toString(36).slice(2,6);$("momM").classList.remove("on");
   try{await saveRec(id,rec);flash(`Отмечено: уровень ${l}. Итог подведёшь потом`);try{TG.HapticFeedback.notificationOccurred("success")}catch(e){}}catch(e){flash("Не получилось сохранить")}};
 // дыхание
@@ -746,7 +749,7 @@ function renderCal(){const now=new Date();if(!calM)calM=new Date(now.getFullYear
     const fut=k>today;
     h+=`<button type="button" class="cd${mx!=null?" has":es.length?" nolv":""}${k===today?" today":""}${k===calDay?" sel":""}" data-d="${k}"${fut?" disabled":""} style="${mx!=null?"background:"+col(mx):""}" aria-label="${d}${mx!=null?", максимум "+mx:""}${es.length?", записей "+es.length:""}">${d}${mx!=null?`<small>${mx}</small>`:""}${(()=>{const dm=dayMark(k);return dm&&BG[dm.bg]?`<span class="bgm" style="background:${BG[dm.bg].c}"></span>`:""})()}</button>`}
   $("calG").innerHTML=h;
-  $("calSum").textContent=mc?`Записей: ${mc}${ml.length?` · средний ${(ml.reduce((a,b)=>a+b,0)/ml.length).toFixed(1)} · макс ${Math.max(...ml)}`:""}`:"В этом месяце записей нет";
+  {const bs=bgStat(entries.filter(e=>isDay(e)&&e.day.startsWith(y+"-"+pad2(m+1))));$("calSum").textContent=(mc?`Записей: ${mc}${ml.length?` · средний ${(ml.reduce((a,b)=>a+b,0)/ml.length).toFixed(1)} · макс ${Math.max(...ml)}`:""}`:"В этом месяце записей нет")+(bs?` · фон: ${bs.txt}`:"")}
   $("calNext").disabled=y>now.getFullYear()||(y===now.getFullYear()&&m>=now.getMonth());
   $("dayH").hidden=!calDay;if(calDay){const [yy,mm,dd]=calDay.split("-").map(Number);$("dayT").textContent=new Date(yy,mm-1,dd).toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"})}}
 $("calG").onclick=ev=>{const b=ev.target.closest(".cd[data-d]");if(!b||b.disabled)return;calDay=calDay===b.dataset.d?null:b.dataset.d;render()};

@@ -601,7 +601,9 @@ async def share_page(request):
     esc = html.escape
     lv = [e["level"] for e in rows if isinstance(e.get("level"), int)]
     sub = (f"{'Последние ' + str(s['days']) + ' дней' if s['days'] else 'Все записи'} · записей: {sum(1 for e in rows if e.get('kind') != 'day')}"
-           + (f" · средний уровень: {sum(lv) / len(lv):.1f}" if lv else ""))
+           + (f" · средний уровень: {sum(lv) / len(lv):.1f}" if lv else "")
+           + (lambda c: f" · фон дней: нормально {c[1]}, есть тревога {c[2]}, тяжело {c[3]}" if sum(c.values()) else "")(
+               {k: sum(1 for e in rows if e.get("kind") == "day" and e.get("bg") == k) for k in (1, 2, 3)}))
     parts = []
     for e in rows:
         if e.get("kind") == "day":
