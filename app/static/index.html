@@ -164,6 +164,35 @@ nav.tabs button svg{width:24px;height:24px}
 nav.tabs button[aria-current=page]{color:var(--g);font-weight:800}
 #msg{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:9;max-width:520px;margin:0 auto;text-align:center;pointer-events:none}
 #msg:not(:empty){background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px -10px rgba(0,0,0,.5)}
+/* карта тела */
+.bmap{display:flex;justify-content:center;gap:18px;margin:4px 0 0}
+.bmap figure{margin:0;text-align:center}
+.bmap svg{width:118px;height:auto;display:block}
+.bmap figcaption{font-size:12px;color:var(--mut)}
+.bmap [data-z]{fill:var(--gs);stroke:var(--line);stroke-width:1.5;cursor:pointer;transition:fill .15s}
+.bmap .nz{fill:var(--gs);stroke:var(--line);stroke-width:1.5;opacity:.6}
+.bmap [data-z].on{fill:var(--acc);stroke:#b8741a}
+/* календарь */
+.cal{padding:12px}
+.calh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.calh b{font-size:17px}
+.calh .ghost{min-width:44px;min-height:40px;font-size:20px;padding:0}
+.calg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+#calW{font-size:11px;color:var(--mut);text-align:center;margin-bottom:4px}
+.cd{aspect-ratio:1;border-radius:10px;border:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:var(--ink);padding:0;line-height:1.05}
+.cd small{font-size:10px;font-weight:600;opacity:.9}
+.cd.has{color:#fff;border-color:transparent}
+.cd.nolv{border-style:dashed;border-color:var(--g)}
+.cd.today{outline:2px solid var(--ink);outline-offset:1px}
+.cd.sel{outline:3px solid var(--acc);outline-offset:1px}
+.cd.out{visibility:hidden}
+.cd:disabled{opacity:.45}
+.calf{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
+.lgd{display:flex;align-items:center;gap:4px}.lgd i{font-style:normal}
+.lgd b{width:80px;height:8px;border-radius:4px;background:linear-gradient(90deg,hsl(140 55% 40%),hsl(75 65% 40%),hsl(10 75% 44%))}
+.dayh{display:flex;justify-content:space-between;align-items:center;margin:14px 2px 8px}
+.dayh b{font-size:16px}
+.dayh[hidden]{display:none}
 /* помощь */
 .breath{display:grid;place-items:center;height:230px}
 .bc{width:110px;height:110px;border-radius:50%;background:var(--gs);border:3px solid var(--g);display:grid;place-items:center;font-weight:800;color:var(--g);text-align:center;transition:transform 4s ease-in-out;font-size:15px}
@@ -194,7 +223,23 @@ nav.tabs button[aria-current=page]{color:var(--g);font-weight:800}
   <details class="sec" data-k="sit"><summary><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></span><span class="st"><b>Ситуация / Триггер</b><span class="pv"></span></span><span class="chev">›</span></summary>
     <div class="body"><div class="lab"><small>Выбери или напиши</small><button type="button" class="link qe" data-k="sit" hidden>изменить</button></div><div class="qa" data-k="sit"></div><div class="tw"><textarea id="sit" rows="2" aria-label="Ситуация / Триггер"></textarea><button type="button" class="mic" data-for="sit" aria-label="Надиктовать"></button></div></div></details>
   <details class="sec" data-k="body"><summary><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="5" r="2.5"/><path d="M12 8v7M8 11h8M12 15l-3 6M12 15l3 6"/></svg></span><span class="st"><b>Что чувствую в теле</b><span class="pv"></span></span><span class="chev">›</span></summary>
-    <div class="body"><div class="lab"><small>Выбери или напиши</small><button type="button" class="link qe" data-k="body" hidden>изменить</button></div><div class="qa" data-k="body"></div><div class="tw"><textarea id="bodyT" rows="2" aria-label="Что я чувствую в теле"></textarea><button type="button" class="mic" data-for="bodyT" aria-label="Надиктовать"></button></div></div></details>
+    <div class="body"><div class="bmap" id="bmap"><figure><svg viewBox="0 0 120 252" role="group" aria-label="Спереди"><ellipse data-z="head" cx="60" cy="22" rx="14" ry="17"/>
+<rect data-z="throat" x="52" y="39" width="16" height="13" rx="5"/>
+<rect data-z="shoulders" x="26" y="52" width="20" height="16" rx="8"/><rect data-z="shoulders" x="74" y="52" width="20" height="16" rx="8"/>
+<rect data-z="chest" x="40" y="54" width="40" height="38" rx="9"/>
+<rect data-z="stomach" x="41" y="94" width="38" height="34" rx="9"/>
+<rect class="nz" x="41" y="130" width="38" height="18" rx="7"/>
+<rect data-z="arms" x="22" y="70" width="14" height="62" rx="7"/><rect data-z="arms" x="84" y="70" width="14" height="62" rx="7"/>
+<ellipse data-z="hands" cx="29" cy="143" rx="8" ry="10"/><ellipse data-z="hands" cx="91" cy="143" rx="8" ry="10"/>
+<rect data-z="legs" x="42" y="150" width="16" height="96" rx="8"/><rect data-z="legs" x="62" y="150" width="16" height="96" rx="8"/></svg><figcaption>Спереди</figcaption></figure><figure><svg viewBox="0 0 120 252" role="group" aria-label="Сзади"><ellipse data-z="head" cx="60" cy="22" rx="14" ry="17"/>
+<rect data-z="neck" x="52" y="39" width="16" height="13" rx="5"/>
+<rect data-z="shoulders" x="26" y="52" width="20" height="16" rx="8"/><rect data-z="shoulders" x="74" y="52" width="20" height="16" rx="8"/>
+<rect data-z="upperback" x="40" y="54" width="40" height="38" rx="9"/>
+<rect data-z="lowerback" x="41" y="94" width="38" height="34" rx="9"/>
+<rect class="nz" x="41" y="130" width="38" height="18" rx="7"/>
+<rect data-z="arms" x="22" y="70" width="14" height="62" rx="7"/><rect data-z="arms" x="84" y="70" width="14" height="62" rx="7"/>
+<ellipse data-z="hands" cx="29" cy="143" rx="8" ry="10"/><ellipse data-z="hands" cx="91" cy="143" rx="8" ry="10"/>
+<rect data-z="legs" x="42" y="150" width="16" height="96" rx="8"/><rect data-z="legs" x="62" y="150" width="16" height="96" rx="8"/></svg><figcaption>Сзади</figcaption></figure></div><p class="note" id="bmTxt" style="margin:4px 0 10px;text-align:center">Нажми, где чувствуешь</p><div class="lab"><small>Как именно — выбери или напиши</small><button type="button" class="link qe" data-k="body" hidden>изменить</button></div><div class="qa" data-k="body"></div><div class="tw"><textarea id="bodyT" rows="2" aria-label="Что я чувствую в теле"></textarea><button type="button" class="mic" data-for="bodyT" aria-label="Надиктовать"></button></div></div></details>
   <details class="sec" data-k="th"><summary><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16v10H9l-5 4z"/></svg></span><span class="st"><b>Какие мысли были</b><span class="pv"></span></span><span class="chev">›</span></summary>
     <div class="body"><div class="lab"><small>Выбери или напиши</small><button type="button" class="link qe" data-k="th" hidden>изменить</button></div><div class="qa" data-k="th"></div><div class="tw"><textarea id="th" rows="2" aria-label="Какие мысли были?"></textarea><button type="button" class="mic" data-for="th" aria-label="Надиктовать"></button></div></div></details>
   <details class="sec" data-k="help"><summary><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20s-8-4.5-8-10a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.5-8 10-8 10z"/></svg></span><span class="st"><b>Что помогло / что сделал</b><span class="pv"></span></span><span class="chev">›</span></summary>
@@ -208,6 +253,10 @@ nav.tabs button[aria-current=page]{color:var(--g);font-weight:800}
 
 <!-- ИСТОРИЯ -->
 <div class="wrap scr" data-s="hist" hidden>
+  <div class="cal card" id="cal"><div class="calh"><button type="button" class="ghost" id="calPrev" aria-label="Прошлый месяц">‹</button><b id="calT"></b><button type="button" class="ghost" id="calNext" aria-label="Следующий месяц">›</button></div>
+    <div class="calg" id="calW"></div><div class="calg" id="calG"></div>
+    <div class="calf"><span id="calSum"></span><span class="lgd"><i>0</i><b></b><i>10</i></span></div></div>
+  <div class="dayh" id="dayH" hidden><b id="dayT"></b><button type="button" class="link" id="dayAll">все записи</button></div>
   <div id="list"></div>
 </div>
 
@@ -335,12 +384,15 @@ const valOf=(e,k)=>[...ru(e[QK[k][0]]),e[QK[k][1]]].filter(Boolean).join(", ");
 const fmtDur=ms=>{const m=Math.max(0,Math.round(ms/6e4));return m<1?"меньше минуты":m<60?m+" мин":Math.floor(m/60)+" ч"+(m%60?" "+m%60+" мин":"")};
 const lvStr=e=>e.levelEnd!=null?`${e.level??"–"} → ${e.levelEnd}`:`${e.level??"–"}`;
 const durStr=e=>e.open?"в процессе":e.endTs?"длилось "+fmtDur(e.endTs-e.ts):"";
-const bodyOf=e=>valOf(e,"body"),helpOf=e=>valOf(e,"help"),sitOf=e=>valOf(e,"sit"),thOf=e=>valOf(e,"th"),noteOf=e=>valOf(e,"note");
+const ZN={head:"голова",throat:"горло",neck:"шея / затылок",shoulders:"плечи",chest:"грудь",upperback:"верх спины",stomach:"живот",lowerback:"поясница",arms:"руки",hands:"кисти",legs:"ноги"};
+const zonesOf=e=>(Array.isArray(e.bodyMap)?e.bodyMap:[]).filter(z=>ZN[z]).map(z=>ZN[z]).join(", ");
+const bodyOf=e=>[zonesOf(e),valOf(e,"body")].filter(Boolean).join(" — "),helpOf=e=>valOf(e,"help"),sitOf=e=>valOf(e,"sit"),thOf=e=>valOf(e,"th"),noteOf=e=>valOf(e,"note");
 
 
 const TG=window.Telegram&&Telegram.WebApp,INIT=(TG&&TG.initData)||"";let online=false;
 let pinTok="";try{pinTok=sessionStorage.getItem("pinTok")||""}catch(e){}
 async function api(method,path,body,form){const r=await fetch(path,{method,headers:{"X-Telegram-Init-Data":INIT,"X-Pin-Token":pinTok,...(form||body===undefined?{}:{"Content-Type":"application/json"})},body:form?body:body===undefined?undefined:JSON.stringify(body)});if(r.status===423){showLock("unlock");throw new Error("locked")}if(!r.ok){const e=new Error("HTTP "+r.status);e.status=r.status;try{e.body=await r.json()}catch(_){}throw e}return r.json()}
+let bmap=new Set(),calM=null,calDay=null;
 let level=null,editId=null,editTs=null,customTs=null,entries=[],coll=null,days=7,delId=null,voices=[],assets=null;
 
 let quick={sit:[],body:[],th:[],help:[...HELP],note:[]},sel={sit:[],body:[],th:[],help:[],note:[]},editK=null,addK=null,qDocSeen=false;
@@ -384,11 +436,11 @@ const vdur=v=>v&&v.dur?` ${Math.floor(v.dur/60)}:${pad(v.dur%60)}`:"";
 function renderVoices(){$("vList").innerHTML=voices.map((v,i)=>`<div class="vitem"><span style="flex:1">🎤 Голосовая${esc(vdur(v))}</span><button type="button" class="ghost" data-vi="${i}">Убрать</button></div>`).join("")}
 $("vList").onclick=e=>{const b=e.target.closest("[data-vi]");if(b){voices.splice(+b.dataset.vi,1);renderVoices();draft()}};
 
-function resetForm(){["sit","bodyT","th","helpT","note"].forEach(i=>$(i).value="");sel={sit:[],body:[],th:[],help:[],note:[]};addK=null;editK=null;renderAllQA();setLevel(null);editId=null;editTs=null;customTs=null;voices=[];renderVoices();$("dtBox").classList.remove("on");showTime();$("saveB").textContent="Сохранить и закрыть";$("openB").textContent="Ещё в процессе";try{localStorage.removeItem("ad_draft")}catch(e){}updPv();if(cur==="rec")$("hTitle").textContent=TITLES.rec}
+function resetForm(){["sit","bodyT","th","helpT","note"].forEach(i=>$(i).value="");sel={sit:[],body:[],th:[],help:[],note:[]};addK=null;editK=null;renderAllQA();setLevel(null);editId=null;editTs=null;customTs=null;voices=[];renderVoices();bmap=new Set();renderBM();$("dtBox").classList.remove("on");showTime();$("saveB").textContent="Сохранить и закрыть";$("openB").textContent="Ещё в процессе";try{localStorage.removeItem("ad_draft")}catch(e){}updPv();if(cur==="rec")$("hTitle").textContent=TITLES.rec}
 $("clearB").onclick=resetForm;
 
-function readForm(){const o={level,voice:[...voices],sel:JSON.parse(JSON.stringify(sel))};for(const k in QK){o[QK[k][0]]=[...sel[k]];o[QK[k][1]]=$(TA[k]).value.trim()}return o}
-function fillForm(e,raw){for(const k in QK){const arr=ru(e[QK[k][0]]);if(raw&&e.sel){sel[k]=[...(e.sel[k]||[])];$(TA[k]).value=e[QK[k][1]]||"";continue}sel[k]=arr.filter(x=>quick[k].includes(x));$(TA[k]).value=[...arr.filter(x=>!quick[k].includes(x)),e[QK[k][1]]].filter(Boolean).join(", ")}setLevel(e.level??null);voices=[...(e.voice||[])];renderVoices();addK=null;editK=null;renderAllQA();updPv()}
+function readForm(){const o={level,voice:[...voices],bodyMap:[...bmap],sel:JSON.parse(JSON.stringify(sel))};for(const k in QK){o[QK[k][0]]=[...sel[k]];o[QK[k][1]]=$(TA[k]).value.trim()}return o}
+function fillForm(e,raw){for(const k in QK){const arr=ru(e[QK[k][0]]);if(raw&&e.sel){sel[k]=[...(e.sel[k]||[])];$(TA[k]).value=e[QK[k][1]]||"";continue}sel[k]=arr.filter(x=>quick[k].includes(x));$(TA[k]).value=[...arr.filter(x=>!quick[k].includes(x)),e[QK[k][1]]].filter(Boolean).join(", ")}setLevel(e.level??null);voices=[...(e.voice||[])];renderVoices();bmap=new Set((e.bodyMap||[]).filter(z=>ZN[z]));renderBM();addK=null;editK=null;renderAllQA();updPv()}
 function draft(){if(editId)return;try{localStorage.setItem("ad_draft",JSON.stringify(readForm()))}catch(e){}}
 $("form").addEventListener("input",e=>{if(e.target.id!=="dt")draft();updPv()});
 $("form").addEventListener("click",()=>setTimeout(updPv));
@@ -405,7 +457,7 @@ $("form").onsubmit=async ev=>{
   ev.preventDefault();
   const mode=(ev.submitter&&ev.submitter.dataset.m)||"close";
   const f=readForm();
-  if(f.level==null&&!f.voice.length&&Object.keys(QK).every(k=>!f[QK[k][0]].length&&!f[QK[k][1]])){flash("Запись пустая — заполни хоть что-то");return}
+  if(f.level==null&&!f.voice.length&&!f.bodyMap.length&&Object.keys(QK).every(k=>!f[QK[k][0]].length&&!f[QK[k][1]])){flash("Запись пустая — заполни хоть что-то");return}
   delete f.sel;
   const base=editId?entries.find(x=>x.id===editId):null;const keep={...(base||{})};delete keep.id;delete keep.saved;
   const finishAfter=mode==="close"&&base&&base.open;
@@ -432,9 +484,9 @@ function render(){
   const op=sorted().filter(e=>e.open);
   $("openBox").hidden=!op.length;
   $("openList").innerHTML=op.map(e=>{const sit=sitOf(e);return `<article class="op" data-id="${esc(e.id)}"><div class="top"><span class="pill">идёт ${esc(fmtDur(Date.now()-e.ts))}</span>${e.level!=null?`<span class="mini" style="background:${col(e.level)}">${e.level}</span>`:""}<span class="note">с ${esc(fmt(e.ts))}</span></div>${sit?`<div class="t">${esc(sit)}</div>`:""}<div class="act"><button class="ghost prim" data-a="fin" type="button">Подвести итог</button><button class="ghost" data-a="edit" type="button">Дописать</button></div></article>`}).join("");
-  const v=sorted().filter(e=>!e.open);
+  const v=sorted().filter(e=>calDay?dayKey(e.ts)===calDay:!e.open);renderCal();
   $("list").innerHTML=v.length?v.map(e=>{const body=bodyOf(e),help=helpOf(e),sit=sitOf(e),th=thOf(e),nt=noteOf(e);
-    return `<article class="e" data-id="${esc(e.id)}"><div class="badge${e.level==null&&e.levelEnd==null?" no":""}${e.levelEnd!=null?" rng":""}" style="${(e.levelEnd??e.level)!=null?"background:"+col(e.levelEnd??e.level):""}">${esc(e.levelEnd!=null?(e.level??"–")+"→"+e.levelEnd:(e.level??"–"))}</div><div><div class="when">${esc(fmt(e.ts))}${durStr(e)?` · <span class="dur">${esc(durStr(e))}</span>`:""}</div>${sit?`<div class="t">${esc(sit)}</div>`:""}<dl>${body?`<div><dt>Что чувствую в теле: </dt><dd>${esc(body)}</dd></div>`:""}${th?`<div><dt>Мысли: </dt><dd>${esc(th)}</dd></div>`:""}${help?`<div><dt>Что помогло / сделал: </dt><dd>${esc(help)}</dd></div>`:""}${nt?`<div><dt>Комментарий: </dt><dd>${esc(nt)}</dd></div>`:""}${e.summary?`<div><dt>Итог: </dt><dd>${esc(e.summary)}</dd></div>`:""}</dl>${(e.voice||[]).map((v,i)=>v&&v.tg?`<button class="ghost" style="margin-top:6px" data-a="voice" data-i="${i}" type="button">▶ Голосовая${esc(vdur(v))} — прислать в чат</button>`:"").join(" ")}<div class="act"><button class="ghost" data-a="edit" type="button">Изменить</button><button class="ghost" data-a="del" type="button">Удалить</button></div></div></article>`}).join(""):`<div class="empty">Пока пусто. Нажми «Новая запись» на главной.</div>`;
+    return `<article class="e" data-id="${esc(e.id)}"><div class="badge${e.level==null&&e.levelEnd==null?" no":""}${e.levelEnd!=null?" rng":""}" style="${(e.levelEnd??e.level)!=null?"background:"+col(e.levelEnd??e.level):""}">${esc(e.levelEnd!=null?(e.level??"–")+"→"+e.levelEnd:(e.level??"–"))}</div><div><div class="when">${esc(fmt(e.ts))}${durStr(e)?` · <span class="dur">${esc(durStr(e))}</span>`:""}</div>${sit?`<div class="t">${esc(sit)}</div>`:""}<dl>${body?`<div><dt>Что чувствую в теле: </dt><dd>${esc(body)}</dd></div>`:""}${th?`<div><dt>Мысли: </dt><dd>${esc(th)}</dd></div>`:""}${help?`<div><dt>Что помогло / сделал: </dt><dd>${esc(help)}</dd></div>`:""}${nt?`<div><dt>Комментарий: </dt><dd>${esc(nt)}</dd></div>`:""}${e.summary?`<div><dt>Итог: </dt><dd>${esc(e.summary)}</dd></div>`:""}</dl>${(e.voice||[]).map((v,i)=>v&&v.tg?`<button class="ghost" style="margin-top:6px" data-a="voice" data-i="${i}" type="button">▶ Голосовая${esc(vdur(v))} — прислать в чат</button>`:"").join(" ")}<div class="act"><button class="ghost" data-a="edit" type="button">Изменить</button><button class="ghost" data-a="del" type="button">Удалить</button></div></div></article>`}).join(""):(calDay?`<div class="empty">В этот день записей нет.</div>`:`<div class="empty">Пока пусто. Нажми «Новая запись» на главной.</div>`);
   $("histSub").textContent=entries.length?entries.length+" "+plural(entries.length):"пока пусто";
 }
 $("list").onclick=$("openList").onclick=ev=>{const b=ev.target.closest("button[data-a]");if(!b)return;const id=b.closest("[data-id]").dataset.id;const e=entries.find(x=>x.id===id);if(!e)return;
@@ -629,7 +681,7 @@ document.addEventListener("click",ev=>{const b=ev.target.closest("[data-go]");if
 $("backB").onclick=()=>go("home");
 try{if(TG&&TG.BackButton)TG.BackButton.onClick(()=>go("home"))}catch(e){}
 $("hDate").textContent=new Date().toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"long"});
-function updPv(){document.querySelectorAll(".sec[data-k]").forEach(d=>{const k=d.dataset.k;const t=[...sel[k],$(TA[k]).value.trim()].filter(Boolean).join(", ")+(k==="note"&&voices.length?" · голосовых: "+voices.length:"");
+function updPv(){document.querySelectorAll(".sec[data-k]").forEach(d=>{const k=d.dataset.k;const t=[k==="body"?[...bmap].map(z=>ZN[z]).join(", "):"",...sel[k],$(TA[k]).value.trim()].filter(Boolean).join(", ")+(k==="note"&&voices.length?" · голосовых: "+voices.length:"");
   d.querySelector(".pv").textContent=t||"Нажми, чтобы добавить";d.classList.toggle("done",!!t)})}
 // отметить момент
 $("mScale").innerHTML=Array.from({length:11},(_,i)=>`<button type="button" class="lv" data-l="${i}" style="background:${col(i)};color:#fff">${i}</button>`).join("");
@@ -656,6 +708,34 @@ $("brSeg").onclick=ev=>{const b=ev.target.closest("button");if(!b)return;$("brSe
 const GS=["5 вещей, которые видишь","4 вещи, которые можешь потрогать","3 звука, которые слышишь","2 запаха, которые чувствуешь","1 вкус — или одна вещь, за которую себя похвалишь","Готово. Сделай медленный выдох."];let gi=0;
 const gr=()=>{$("gStep").textContent=GS[gi];$("gNext").hidden=gi>=GS.length-1};
 $("gNext").onclick=()=>{gi=Math.min(gi+1,GS.length-1);gr()};$("gReset").onclick=()=>{gi=0;gr()};gr();
+// карта тела
+function renderBM(){document.querySelectorAll("#bmap [data-z]").forEach(x=>x.classList.toggle("on",bmap.has(x.dataset.z)));
+  const t=[...bmap].map(z=>ZN[z]).join(", ");$("bmTxt").textContent=t?"Где: "+t:"Нажми, где чувствуешь"}
+$("bmap").onclick=ev=>{const z=ev.target.closest("[data-z]");if(!z)return;const k=z.dataset.z;if(bmap.has(k))bmap.delete(k);else bmap.add(k);
+  renderBM();draft();updPv();try{TG.HapticFeedback.selectionChanged()}catch(e){}};
+// календарь
+const pad2=n=>String(n).padStart(2,"0");
+const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate())};
+$("calW").innerHTML=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map(d=>`<span>${d}</span>`).join("");
+function renderCal(){const now=new Date();if(!calM)calM=new Date(now.getFullYear(),now.getMonth(),1);
+  const y=calM.getFullYear(),m=calM.getMonth(),first=(new Date(y,m,1).getDay()+6)%7,n=new Date(y,m+1,0).getDate();
+  const by={};entries.forEach(e=>{const k=dayKey(e.ts);(by[k]=by[k]||[]).push(e)});
+  {const t=calM.toLocaleDateString("ru-RU",{month:"long",year:"numeric"}).replace(/\s*г\.?$/,"");$("calT").textContent=t[0].toUpperCase()+t.slice(1)}
+  const today=dayKey(now);let h="";for(let i=0;i<first;i++)h+=`<span class="cd out"></span>`;
+  const ml=[];let mc=0;
+  for(let d=1;d<=n;d++){const k=y+"-"+pad2(m+1)+"-"+pad2(d),es=by[k]||[];const lv=es.flatMap(e=>[e.level,e.levelEnd]).filter(x=>x!=null);
+    const mx=lv.length?Math.max(...lv):null;mc+=es.length;lv.forEach(x=>ml.push(x));
+    const fut=k>today;
+    h+=`<button type="button" class="cd${mx!=null?" has":es.length?" nolv":""}${k===today?" today":""}${k===calDay?" sel":""}" data-d="${k}"${fut?" disabled":""} style="${mx!=null?"background:"+col(mx):""}" aria-label="${d}${mx!=null?", максимум "+mx:""}${es.length?", записей "+es.length:""}">${d}${mx!=null?`<small>${mx}</small>`:""}</button>`}
+  $("calG").innerHTML=h;
+  $("calSum").textContent=mc?`Записей: ${mc}${ml.length?` · средний ${(ml.reduce((a,b)=>a+b,0)/ml.length).toFixed(1)} · макс ${Math.max(...ml)}`:""}`:"В этом месяце записей нет";
+  $("calNext").disabled=y>now.getFullYear()||(y===now.getFullYear()&&m>=now.getMonth());
+  $("dayH").hidden=!calDay;if(calDay){const [yy,mm,dd]=calDay.split("-").map(Number);$("dayT").textContent=new Date(yy,mm-1,dd).toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"})}}
+$("calG").onclick=ev=>{const b=ev.target.closest(".cd[data-d]");if(!b||b.disabled)return;calDay=calDay===b.dataset.d?null:b.dataset.d;render()};
+$("calPrev").onclick=()=>{calM=new Date(calM.getFullYear(),calM.getMonth()-1,1);renderCal()};
+$("calNext").onclick=()=>{calM=new Date(calM.getFullYear(),calM.getMonth()+1,1);renderCal()};
+$("dayAll").onclick=()=>{calDay=null;render()};
+renderBM();
 updPv();go("home");
 
 // загрузка

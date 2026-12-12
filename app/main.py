@@ -567,6 +567,16 @@ def val(e: dict, a: str, b: str) -> str:
     return ", ".join([*items, *([e[b]] if e.get(b) else [])])
 
 
+BODY_ZONES = {"head": "голова", "throat": "горло", "neck": "шея / затылок", "shoulders": "плечи", "chest": "грудь",
+              "upperback": "верх спины", "stomach": "живот", "lowerback": "поясница", "arms": "руки", "hands": "кисти",
+              "legs": "ноги"}
+
+
+def body_val(e: dict) -> str:
+    zones = ", ".join(BODY_ZONES[z] for z in (e.get("bodyMap") or []) if isinstance(z, str) and z in BODY_ZONES)
+    return " — ".join(x for x in (zones, val(e, "body", "bodyT")) if x)
+
+
 def level_color(l) -> str:
     if l is None:
         return "#9aa79f"
@@ -599,7 +609,7 @@ async def share_page(request):
             meta += " · в процессе"
         elif e.get("endTs"):
             meta += " · длилось " + fmt_dur(e["endTs"] - e["ts"])
-        fields = [("Ситуация / Триггер", val(e, "sitQ", "sit")), ("Что я чувствую в теле", val(e, "body", "bodyT")),
+        fields = [("Ситуация / Триггер", val(e, "sitQ", "sit")), ("Что я чувствую в теле", body_val(e)),
                   ("Какие мысли были?", val(e, "thQ", "th")), ("Что помогло / Что я сделал?", val(e, "help", "helpT")),
                   ("Комментарий", val(e, "noteQ", "note")), ("Итог", e.get("summary") or "")]
         dl = "".join(f"<dt>{esc(k)}</dt><dd>{esc(str(v))}</dd>" for k, v in fields if v)
