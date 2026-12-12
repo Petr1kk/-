@@ -567,6 +567,8 @@ def val(e: dict, a: str, b: str) -> str:
     return ", ".join([*items, *([e[b]] if e.get(b) else [])])
 
 
+DAY_BG = {1: ("Нормально", "hsl(140 55% 40%)"), 2: ("Есть фоновая тревога", "hsl(38 85% 46%)"),
+          3: ("Тяжело, тревога весь день", "hsl(8 70% 46%)")}
 BODY_ZONES = {"head": "голова", "throat": "горло", "neck": "шея / затылок", "shoulders": "плечи", "chest": "грудь",
               "upperback": "верх спины", "stomach": "живот", "lowerback": "поясница", "arms": "руки", "hands": "кисти",
               "legs": "ноги"}
@@ -598,10 +600,19 @@ async def share_page(request):
             if not s["days"] or e.get("ts", 0) >= (time.time() - s["days"] * 86400) * 1000]
     esc = html.escape
     lv = [e["level"] for e in rows if isinstance(e.get("level"), int)]
-    sub = (f"{'Последние ' + str(s['days']) + ' дней' if s['days'] else 'Все записи'} · записей: {len(rows)}"
+    sub = (f"{'Последние ' + str(s['days']) + ' дней' if s['days'] else 'Все записи'} · записей: {sum(1 for e in rows if e.get('kind') != 'day')}"
            + (f" · средний уровень: {sum(lv) / len(lv):.1f}" if lv else ""))
     parts = []
     for e in rows:
+        if e.get("kind") == "day":
+            b = DAY_BG.get(e.get("bg"))
+            if not b:
+                continue
+            y, mo, d = (str(e.get("day", "")).split("-") + ["", "", ""])[:3]
+            txt = b[0] + (f" — {e['note']}" if e.get("note") else "")
+            parts.append(f'<article><div class="b" style="background:{b[1]};font-size:14px">фон</div><div><div class="m">'
+                         f'{esc(f"{d}.{mo}.{y}")} · фон дня</div><dl><dt>Как прошёл день</dt><dd>{esc(txt)}</dd></dl></div></article>')
+            continue
         l0, l1 = e.get("level"), e.get("levelEnd")
         badge = f"{'–' if l0 is None else l0}→{l1}" if l1 is not None else ("–" if l0 is None else str(l0))
         meta = fmt_dt(e.get("ts", 0))

@@ -193,6 +193,18 @@ nav.tabs button[aria-current=page]{color:var(--g);font-weight:800}
 .dayh{display:flex;justify-content:space-between;align-items:center;margin:14px 2px 8px}
 .dayh b{font-size:16px}
 .dayh[hidden]{display:none}
+/* фон дня */
+.dwc{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+.dwc[hidden]{display:none}
+.dwh b{font-size:16px;display:block}.dwh small{font-size:12.5px;color:var(--mut)}
+.bgb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.bgb button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:64px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font-weight:600;font-size:13.5px;line-height:1.15;padding:8px 6px;text-align:center}
+.bgb button i{width:14px;height:14px;border-radius:50%;flex:none}
+.bgb button[aria-pressed=true]{border:2px solid var(--g);background:var(--gs);font-weight:800}
+.bgn{width:100%;margin-top:10px;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font:inherit;background:var(--bg);color:var(--ink)}
+.bgx{margin-top:6px;font-size:13px}
+.cd{position:relative}
+.cd .bgm{position:absolute;left:22%;right:22%;bottom:3px;height:4px;border-radius:2px;box-shadow:0 0 0 1px rgba(255,255,255,.8)}
 /* помощь */
 .breath{display:grid;place-items:center;height:230px}
 .bc{width:110px;height:110px;border-radius:50%;background:var(--gs);border:3px solid var(--g);display:grid;place-items:center;font-weight:800;color:var(--g);text-align:center;transition:transform 4s ease-in-out;font-size:15px}
@@ -211,6 +223,7 @@ nav.tabs button[aria-current=page]{color:var(--g);font-weight:800}
     <button class="tile" type="button" data-go="psy"><svg class="tic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 3h7l4 4v14H7z"/><path d="M10 12h5M10 16h5"/></svg><span><b>Психологу</b><small>отчёт и ссылка</small></span></button>
     <button class="tile wide" type="button" data-go="set"><svg class="tic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span><b>Настройки</b><small>PIN, напоминания, хранение</small></span></button>
   </div>
+  <section class="dwc" id="dayC" style="margin:12px 0 0"></section>
   <div class="stat"><div class="strip" id="strip" aria-label="Уровень тревоги в последних записях"></div><div class="sum" id="sum"></div></div>
 </div>
 
@@ -257,6 +270,7 @@ nav.tabs button[aria-current=page]{color:var(--g);font-weight:800}
     <div class="calg" id="calW"></div><div class="calg" id="calG"></div>
     <div class="calf"><span id="calSum"></span><span class="lgd"><i>0</i><b></b><i>10</i></span></div></div>
   <div class="dayh" id="dayH" hidden><b id="dayT"></b><button type="button" class="link" id="dayAll">все записи</button></div>
+  <section class="dwc" id="dayBG" hidden></section>
   <div id="list"></div>
 </div>
 
@@ -384,6 +398,10 @@ const valOf=(e,k)=>[...ru(e[QK[k][0]]),e[QK[k][1]]].filter(Boolean).join(", ");
 const fmtDur=ms=>{const m=Math.max(0,Math.round(ms/6e4));return m<1?"меньше минуты":m<60?m+" мин":Math.floor(m/60)+" ч"+(m%60?" "+m%60+" мин":"")};
 const lvStr=e=>e.levelEnd!=null?`${e.level??"–"} → ${e.levelEnd}`:`${e.level??"–"}`;
 const durStr=e=>e.open?"в процессе":e.endTs?"длилось "+fmtDur(e.endTs-e.ts):"";
+const BG={1:{s:"Нормально",t:"Нормально",c:"hsl(140 55% 40%)"},2:{s:"Есть тревога",t:"Есть фоновая тревога",c:"hsl(38 85% 46%)"},3:{s:"Тяжело весь день",t:"Тяжело, тревога весь день",c:"hsl(8 70% 46%)"}};
+const isDay=e=>e&&e.kind==="day";
+const dayDate=e=>{const [y,m,d]=String(e.day||"").split("-");return d?`${d}.${m}.${y}`:fmtShort(e.ts)};
+const bgText=e=>(BG[e.bg]?BG[e.bg].t:"—")+(e.note?" — "+e.note:"");
 const ZN={head:"голова",throat:"горло",neck:"шея / затылок",shoulders:"плечи",chest:"грудь",upperback:"верх спины",stomach:"живот",lowerback:"поясница",arms:"руки",hands:"кисти",legs:"ноги"};
 const zonesOf=e=>(Array.isArray(e.bodyMap)?e.bodyMap:[]).filter(z=>ZN[z]).map(z=>ZN[z]).join(", ");
 const bodyOf=e=>[zonesOf(e),valOf(e,"body")].filter(Boolean).join(" — "),helpOf=e=>valOf(e,"help"),sitOf=e=>valOf(e,"sit"),thOf=e=>valOf(e,"th"),noteOf=e=>valOf(e,"note");
@@ -478,16 +496,16 @@ const period=()=>sorted().filter(e=>!days||e.ts>Date.now()-days*864e5);
 function render(){
   const lv=[...entries].sort((a,b)=>a.ts-b.ts).filter(e=>e.level!=null).slice(-30);
   $("strip").innerHTML=lv.length?lv.map(e=>`<i style="height:${Math.max(4,e.level*10)}%;background:${col(e.level)}" title="${esc(fmtShort(e.ts))}: ${e.level}"></i>`).join(""):`<span class="note" style="margin:auto">Здесь появится график уровня тревоги</span>`;
-  const wk=entries.filter(e=>e.ts>Date.now()-7*864e5),wl=wk.filter(e=>e.level!=null);
+  const wk=entries.filter(e=>!isDay(e)&&e.ts>Date.now()-7*864e5),wl=wk.filter(e=>e.level!=null);
   const avg=wl.length?(wl.reduce((s,e)=>s+e.level,0)/wl.length).toFixed(1):"—",mx=wl.length?Math.max(...wl.map(e=>e.level)):"—";
-  $("sum").innerHTML=`<span>За 7 дней: <b>${wk.length}</b> записей</span><span>Средний уровень: <b>${avg}</b></span><span>Максимум: <b>${mx}</b></span>`;
+  $("sum").innerHTML=`<span>За 7 дней: <b>${wk.length}</b> ${plural(wk.length)}</span><span>Средний уровень: <b>${avg}</b></span><span>Максимум: <b>${mx}</b></span>`;
   const op=sorted().filter(e=>e.open);
   $("openBox").hidden=!op.length;
   $("openList").innerHTML=op.map(e=>{const sit=sitOf(e);return `<article class="op" data-id="${esc(e.id)}"><div class="top"><span class="pill">идёт ${esc(fmtDur(Date.now()-e.ts))}</span>${e.level!=null?`<span class="mini" style="background:${col(e.level)}">${e.level}</span>`:""}<span class="note">с ${esc(fmt(e.ts))}</span></div>${sit?`<div class="t">${esc(sit)}</div>`:""}<div class="act"><button class="ghost prim" data-a="fin" type="button">Подвести итог</button><button class="ghost" data-a="edit" type="button">Дописать</button></div></article>`}).join("");
-  const v=sorted().filter(e=>calDay?dayKey(e.ts)===calDay:!e.open);renderCal();
+  const v=sorted().filter(e=>!isDay(e)&&(calDay?dayKey(e.ts)===calDay:!e.open));renderCal();renderDays();
   $("list").innerHTML=v.length?v.map(e=>{const body=bodyOf(e),help=helpOf(e),sit=sitOf(e),th=thOf(e),nt=noteOf(e);
     return `<article class="e" data-id="${esc(e.id)}"><div class="badge${e.level==null&&e.levelEnd==null?" no":""}${e.levelEnd!=null?" rng":""}" style="${(e.levelEnd??e.level)!=null?"background:"+col(e.levelEnd??e.level):""}">${esc(e.levelEnd!=null?(e.level??"–")+"→"+e.levelEnd:(e.level??"–"))}</div><div><div class="when">${esc(fmt(e.ts))}${durStr(e)?` · <span class="dur">${esc(durStr(e))}</span>`:""}</div>${sit?`<div class="t">${esc(sit)}</div>`:""}<dl>${body?`<div><dt>Что чувствую в теле: </dt><dd>${esc(body)}</dd></div>`:""}${th?`<div><dt>Мысли: </dt><dd>${esc(th)}</dd></div>`:""}${help?`<div><dt>Что помогло / сделал: </dt><dd>${esc(help)}</dd></div>`:""}${nt?`<div><dt>Комментарий: </dt><dd>${esc(nt)}</dd></div>`:""}${e.summary?`<div><dt>Итог: </dt><dd>${esc(e.summary)}</dd></div>`:""}</dl>${(e.voice||[]).map((v,i)=>v&&v.tg?`<button class="ghost" style="margin-top:6px" data-a="voice" data-i="${i}" type="button">▶ Голосовая${esc(vdur(v))} — прислать в чат</button>`:"").join(" ")}<div class="act"><button class="ghost" data-a="edit" type="button">Изменить</button><button class="ghost" data-a="del" type="button">Удалить</button></div></div></article>`}).join(""):(calDay?`<div class="empty">В этот день записей нет.</div>`:`<div class="empty">Пока пусто. Нажми «Новая запись» на главной.</div>`);
-  $("histSub").textContent=entries.length?entries.length+" "+plural(entries.length):"пока пусто";
+  {const nr=entries.filter(e=>!isDay(e)).length;$("histSub").textContent=nr?nr+" "+plural(nr):"пока пусто"}
 }
 $("list").onclick=$("openList").onclick=ev=>{const b=ev.target.closest("button[data-a]");if(!b)return;const id=b.closest("[data-id]").dataset.id;const e=entries.find(x=>x.id===id);if(!e)return;
   if(b.dataset.a==="fin"){openFinish(id);return}
@@ -527,10 +545,10 @@ setInterval(()=>{if(entries.some(e=>e.open))render()},30000);
 
 // report: text
 const rangeName=()=>days?`за ${days} дней`:"за всё время";
-function asText(){const v=period();if(!v.length)return"";return `Дневник тревоги (${rangeName()})\n\n`+v.slice().reverse().map(e=>[`${fmt(e.ts)} — уровень тревоги ${lvStr(e)}/10`+(durStr(e)?` (${durStr(e)})`:""),sitOf(e)&&`Ситуация / Триггер: ${sitOf(e)}`,bodyOf(e)&&`Что я чувствую в теле: ${bodyOf(e)}`,thOf(e)&&`Какие мысли были: ${thOf(e)}`,helpOf(e)&&`Что помогло / Что я сделал: ${helpOf(e)}`,noteOf(e)&&`Комментарий: ${noteOf(e)}`,e.summary&&`Итог: ${e.summary}`,(e.voice||[]).length&&`(есть голосовая заметка)`].filter(Boolean).join("\n")).join("\n\n")}
+function asText(){const v=period();if(!v.length)return"";return `Дневник тревоги (${rangeName()})\n\n`+v.slice().reverse().map(e=>isDay(e)?`${dayDate(e)} — фон дня: ${bgText(e)}`:[`${fmt(e.ts)} — уровень тревоги ${lvStr(e)}/10`+(durStr(e)?` (${durStr(e)})`:""),sitOf(e)&&`Ситуация / Триггер: ${sitOf(e)}`,bodyOf(e)&&`Что я чувствую в теле: ${bodyOf(e)}`,thOf(e)&&`Какие мысли были: ${thOf(e)}`,helpOf(e)&&`Что помогло / Что я сделал: ${helpOf(e)}`,noteOf(e)&&`Комментарий: ${noteOf(e)}`,e.summary&&`Итог: ${e.summary}`,(e.voice||[]).length&&`(есть голосовая заметка)`].filter(Boolean).join("\n")).join("\n\n")}
 $("copyB").onclick=async()=>{const t=asText();if(!t){flash("Нет записей за этот период");return}try{await navigator.clipboard.writeText(t);flash("Скопировано — вставь в чат психологу")}catch(e){flash("Не получилось скопировать")}};
 function asCsv(){const q=s=>'"'+String(s??"").replace(/"/g,'""')+'"';const h=["Дата","Ситуация / Триггер","Что я чувствую в теле","Какие мысли были?","Уровень тревоги (0–10)","Что помогло / Что я сделал?","Комментарий","Уровень в конце","Длительность","Итог"];
-  return "﻿"+[h,...period().slice().reverse().map(e=>[fmtShort(e.ts),sitOf(e),bodyOf(e),thOf(e),e.level??"",helpOf(e),noteOf(e),e.levelEnd??"",e.open?"в процессе":e.endTs?fmtDur(e.endTs-e.ts):"",e.summary||""])].map(r=>r.map(q).join(";")).join("\r\n")}
+  return "﻿"+[h,...period().slice().reverse().map(e=>isDay(e)?[dayDate(e),"","","","","","Фон дня: "+bgText(e),"","",""]:[fmtShort(e.ts),sitOf(e),bodyOf(e),thOf(e),e.level??"",helpOf(e),noteOf(e),e.levelEnd??"",e.open?"в процессе":e.endTs?fmtDur(e.endTs-e.ts):"",e.summary||""])].map(r=>r.map(q).join(";")).join("\r\n")}
 
 // report: image
 function wrap(ctx,text,w){const out=[];for(const para of String(text).split("\n")){let line="";for(const word of para.split(" ")){const t=line?line+" "+word:word;if(ctx.measureText(t).width>w&&line){out.push(line);line=word}else line=t}out.push(line)}return out}
@@ -539,7 +557,7 @@ async function reportBlob(){
   const v=period().slice().reverse(),W=1080,P=56,IW=W-P*2-96;
   const c=document.createElement("canvas"),x=c.getContext("2d");
   const F=(w,s)=>`${w} ${s}px system-ui, -apple-system, Roboto, sans-serif`;
-  const blocks=v.map(e=>{x.font=F(400,26);const rows=[];
+  const blocks=v.map(e=>{x.font=F(400,26);const rows=[];if(isDay(e)){rows.push({k:"Фон дня",lines:wrap(x,bgText(e),IW-10)});return{e,rows,h:Math.max(64+30+rows[0].lines.length*36+26,130)}}
     [["Ситуация / Триггер",sitOf(e)],["Что я чувствую в теле",bodyOf(e)],["Какие мысли были?",thOf(e)],["Что помогло / Что я сделал?",helpOf(e)],["Комментарий",noteOf(e)],["Итог",e.summary],(e.voice||[]).length?["Голос","есть голосовая заметка (в приложении)"]:null].filter(r=>r&&r[1]).forEach(([k,val])=>rows.push({k,lines:wrap(x,val,IW-10)}));
     const h=64+rows.reduce((s,r)=>s+30+r.lines.length*36+8,0)+18;return{e,rows,h:Math.max(h,130)}});
   const lv=v.filter(e=>e.level!=null),avg=lv.length?(lv.reduce((s,e)=>s+e.level,0)/lv.length).toFixed(1):"—",mx=lv.length?Math.max(...lv.map(e=>e.level)):"—";
@@ -548,15 +566,15 @@ async function reportBlob(){
   x.fillStyle="#f4f7f3";x.fillRect(0,0,W,H);
   x.fillStyle="#0f4c25";x.fillRect(0,0,W,200);
   x.fillStyle="#fff";x.font=F(800,52);x.fillText("Дневник тревоги",P,96);
-  x.font=F(500,26);x.globalAlpha=.85;x.fillText(`${rangeName()} · ${v.length} записей`+(v.length?` · ${fmtShort(v[0].ts).slice(0,5)}–${fmtShort(v[v.length-1].ts).slice(0,5)}`:""),P,146);x.globalAlpha=1;
+  x.font=F(500,26);x.globalAlpha=.85;x.fillText(`${rangeName()} · ${v.filter(e=>!isDay(e)).length} ${plural(v.filter(e=>!isDay(e)).length)}`+(v.length?` · ${fmtShort(v[0].ts).slice(0,5)}–${fmtShort(v[v.length-1].ts).slice(0,5)}`:""),P,146);x.globalAlpha=1;
   x.fillStyle="#14201a";x.font=F(500,26);x.fillText(`Средний уровень: `,P,260);let mw=x.measureText("Средний уровень: ").width;x.font=F(800,30);x.fillText(String(avg),P+mw,260);
   x.font=F(500,26);x.fillText("Максимум: ",P+360,260);mw=x.measureText("Максимум: ").width;x.font=F(800,30);x.fillText(String(mx),P+360+mw,260);
   let y=310;
   for(const b of blocks){const e=b.e;
     x.fillStyle="#fff";x.strokeStyle="#d6e2d9";x.lineWidth=2;x.beginPath();x.roundRect(P,y,W-P*2,b.h,20);x.fill();x.stroke();
-    x.fillStyle=col(e.levelEnd??e.level);x.beginPath();x.roundRect(P+20,y+22,68,68,16);x.fill();
-    x.fillStyle="#fff";x.font=F(800,34);x.textAlign="center";if(e.levelEnd!=null){x.font=F(800,24);x.fillText(`${e.level??"–"}→${e.levelEnd}`,P+54,y+64)}else x.fillText(e.level??"–",P+54,y+68);x.textAlign="left";
-    x.fillStyle="#5d6d63";x.font=F(600,24);x.fillText(fmt(e.ts)+(durStr(e)?" · "+durStr(e):""),P+110,y+50);
+    x.fillStyle=isDay(e)?(BG[e.bg]||{c:"#9aa79f"}).c:col(e.levelEnd??e.level);x.beginPath();x.roundRect(P+20,y+22,68,68,16);x.fill();
+    x.fillStyle="#fff";x.font=F(800,34);x.textAlign="center";if(isDay(e)){x.font=F(800,22);x.fillText("фон",P+54,y+63)}else if(e.levelEnd!=null){x.font=F(800,24);x.fillText(`${e.level??"–"}→${e.levelEnd}`,P+54,y+64)}else x.fillText(e.level??"–",P+54,y+68);x.textAlign="left";
+    x.fillStyle="#5d6d63";x.font=F(600,24);x.fillText((isDay(e)?dayDate(e)+" · фон дня":fmt(e.ts))+(durStr(e)?" · "+durStr(e):""),P+110,y+50);
     let yy=y+64+28;
     for(const r of b.rows){x.fillStyle="#0f4c25";x.font=F(700,22);x.fillText(r.k.toUpperCase(),P+110,yy);yy+=34;x.fillStyle="#14201a";x.font=F(400,26);for(const l of r.lines){x.fillText(l,P+110,yy);yy+=36}yy+=8}
     y+=b.h+20}
@@ -719,14 +737,14 @@ const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+"-"+pad2(d.getMont
 $("calW").innerHTML=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map(d=>`<span>${d}</span>`).join("");
 function renderCal(){const now=new Date();if(!calM)calM=new Date(now.getFullYear(),now.getMonth(),1);
   const y=calM.getFullYear(),m=calM.getMonth(),first=(new Date(y,m,1).getDay()+6)%7,n=new Date(y,m+1,0).getDate();
-  const by={};entries.forEach(e=>{const k=dayKey(e.ts);(by[k]=by[k]||[]).push(e)});
+  const by={};entries.forEach(e=>{if(isDay(e))return;const k=dayKey(e.ts);(by[k]=by[k]||[]).push(e)});
   {const t=calM.toLocaleDateString("ru-RU",{month:"long",year:"numeric"}).replace(/\s*г\.?$/,"");$("calT").textContent=t[0].toUpperCase()+t.slice(1)}
   const today=dayKey(now);let h="";for(let i=0;i<first;i++)h+=`<span class="cd out"></span>`;
   const ml=[];let mc=0;
   for(let d=1;d<=n;d++){const k=y+"-"+pad2(m+1)+"-"+pad2(d),es=by[k]||[];const lv=es.flatMap(e=>[e.level,e.levelEnd]).filter(x=>x!=null);
     const mx=lv.length?Math.max(...lv):null;mc+=es.length;lv.forEach(x=>ml.push(x));
     const fut=k>today;
-    h+=`<button type="button" class="cd${mx!=null?" has":es.length?" nolv":""}${k===today?" today":""}${k===calDay?" sel":""}" data-d="${k}"${fut?" disabled":""} style="${mx!=null?"background:"+col(mx):""}" aria-label="${d}${mx!=null?", максимум "+mx:""}${es.length?", записей "+es.length:""}">${d}${mx!=null?`<small>${mx}</small>`:""}</button>`}
+    h+=`<button type="button" class="cd${mx!=null?" has":es.length?" nolv":""}${k===today?" today":""}${k===calDay?" sel":""}" data-d="${k}"${fut?" disabled":""} style="${mx!=null?"background:"+col(mx):""}" aria-label="${d}${mx!=null?", максимум "+mx:""}${es.length?", записей "+es.length:""}">${d}${mx!=null?`<small>${mx}</small>`:""}${(()=>{const dm=dayMark(k);return dm&&BG[dm.bg]?`<span class="bgm" style="background:${BG[dm.bg].c}"></span>`:""})()}</button>`}
   $("calG").innerHTML=h;
   $("calSum").textContent=mc?`Записей: ${mc}${ml.length?` · средний ${(ml.reduce((a,b)=>a+b,0)/ml.length).toFixed(1)} · макс ${Math.max(...ml)}`:""}`:"В этом месяце записей нет";
   $("calNext").disabled=y>now.getFullYear()||(y===now.getFullYear()&&m>=now.getMonth());
@@ -735,6 +753,23 @@ $("calG").onclick=ev=>{const b=ev.target.closest(".cd[data-d]");if(!b||b.disable
 $("calPrev").onclick=()=>{calM=new Date(calM.getFullYear(),calM.getMonth()-1,1);renderCal()};
 $("calNext").onclick=()=>{calM=new Date(calM.getFullYear(),calM.getMonth()+1,1);renderCal()};
 $("dayAll").onclick=()=>{calDay=null;render()};
+// фон дня
+const dayMark=k=>entries.find(e=>isDay(e)&&e.day===k);
+function dwHTML(k,title,sub){const m=dayMark(k);
+  return `<div class="dw" data-day="${k}"><div class="dwh"><b>${title}</b>${sub?`<small>${sub}</small>`:""}</div><div class="bgb">${[1,2,3].map(v=>`<button type="button" data-bg="${v}" aria-pressed="${!!(m&&m.bg===v)}"><i style="background:${BG[v].c}"></i>${BG[v].s}</button>`).join("")}</div>${m?`<input class="bgn" type="text" maxlength="300" placeholder="Пару слов, если хочется — необязательно" value="${esc(m.note||"")}"><button type="button" class="link bgx">убрать отметку</button>`:""}</div>`}
+function renderDays(){const t=dayKey(Date.now());
+  $("dayC").innerHTML=dwHTML(t,"Как идёт день?","Не про ситуацию — про общий фон: затянувшаяся тревога тоже считается");
+  $("dayBG").hidden=!calDay||calDay>t;if(calDay&&calDay<=t)$("dayBG").innerHTML=dwHTML(calDay,"Фон этого дня","");}
+async function setDay(k,bg,note){const m=dayMark(k);const [y,mo,d]=k.split("-").map(Number);
+  const ts=m?m.ts:(k===dayKey(Date.now())?Date.now():new Date(y,mo-1,d,12).getTime());
+  const rec={kind:"day",day:k,bg,note:note??(m&&m.note)??"",ts};
+  try{await saveRec("day-"+k,rec);flash(note!=null?"Сохранено":"Фон дня: "+BG[bg].t.toLowerCase());try{TG.HapticFeedback.selectionChanged()}catch(e){}}catch(e){flash("Не получилось сохранить")}}
+async function delDay(k){const id="day-"+k;
+  try{if(online){await api("DELETE","/api/entries/"+encodeURIComponent(id));entries=entries.filter(x=>x.id!==id)}else{entries=local.all().filter(x=>x.id!==id);local.save(entries)}render();flash("Отметка убрана")}catch(e){flash("Не получилось")}}
+document.addEventListener("click",ev=>{const w=ev.target.closest(".dw");if(!w)return;const k=w.dataset.day;
+  const b=ev.target.closest("[data-bg]");if(b){setDay(k,+b.dataset.bg);return}
+  if(ev.target.closest(".bgx"))delDay(k)});
+document.addEventListener("change",ev=>{if(!ev.target.classList.contains("bgn"))return;const w=ev.target.closest(".dw"),m=dayMark(w.dataset.day);if(m)setDay(w.dataset.day,m.bg,ev.target.value.trim())});
 renderBM();
 updPv();go("home");
 
