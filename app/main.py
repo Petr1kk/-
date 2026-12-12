@@ -636,10 +636,15 @@ async def index(request):
     return resp
 
 
+REPO_URL = "https://github.com/Petr1kk/anxiety-diary"
+GIT_COMMIT = "".join(ch for ch in os.environ.get("GIT_COMMIT", "") if ch.isalnum())[:12]
+
+
 async def help_page(request):
-    resp = web.FileResponse(STATIC / "help.html")
-    resp.headers["Cache-Control"] = "no-cache"
-    return resp
+    ver = (f'<a href="{REPO_URL}/commit/{GIT_COMMIT}"><code>{GIT_COMMIT}</code></a>'
+           if GIT_COMMIT else "неизвестна")
+    text = (STATIC / "help.html").read_text(encoding="utf-8").replace("{{VERSION}}", ver)
+    return web.Response(text=text, content_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 async def health(request):
